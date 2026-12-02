@@ -37,6 +37,11 @@
   .num{flex:0 0 26px;height:26px;border-radius:8px;background:var(--card2);color:var(--ink2);
     display:grid;place-items:center;font-size:12px;font-weight:700}
   .ex.done .num{background:var(--lime);color:var(--lime-ink)}
+  .mi{display:inline-block;vertical-align:-4px;margin-right:7px}
+  .mi svg{width:19px;height:19px;display:block}
+  .mi .mb{stroke:#4C5563;stroke-width:2}
+  .mi .acc{stroke:var(--lime);stroke-width:2.3}
+  .mi .accf{fill:rgba(198,242,78,.3);stroke:var(--lime);stroke-width:1.6}
   .exname{font-weight:600;font-size:15.5px;line-height:1.25;flex:1}
   .extarget{color:var(--ink3);font-size:12px;white-space:nowrap;padding-top:2px;
     font-variant-numeric:tabular-nums}
@@ -166,51 +171,67 @@
   var PROGRAMS = {
     p0: {label:'Период 0', single:true, singleDay:'0', fixedReps:20, days:{
       '0': {name:'Всё тело', day:'Период 0', chip:'П0', ex:[
-        {id:'legpress0', name:'Жим ногами (платформа)'},
-        {id:'hrow0', name:'Горизонтальная тяга'},
-        {id:'bench0', name:'Жим штанги лёжа'},
-        {id:'leftext0', name:'Разгибание ног'},
-        {id:'vrow0', name:'Вертикальная тяга'},
-        {id:'dbpress0', name:'Жим гантелей стоя'},
-        {id:'legraise0', name:'Подъём ног в висе'}
+        {id:'legpress0', m:'legs', name:'Жим ногами (платформа)'},
+        {id:'hrow0', m:'back', name:'Горизонтальная тяга'},
+        {id:'bench0', m:'chest', name:'Жим штанги лёжа'},
+        {id:'leftext0', m:'legs', name:'Разгибание ног'},
+        {id:'vrow0', m:'back', name:'Вертикальная тяга'},
+        {id:'dbpress0', m:'shoulders', name:'Жим гантелей стоя'},
+        {id:'legraise0', m:'core', name:'Подъём ног в висе'}
       ]}
     }},
     p1: {label:'Период 1', days:{
 
     1: {name:'Ноги + плечи', day:'Пн', ex:[
-      {id:'squat', name:'Приседания'},
-      {id:'dbpress', name:'Жим гантелей стоя'},
-      {id:'lunge', name:'Выпады'},
-      {id:'upright', name:'Тяга штанги к подбородку'},
-      {id:'calfstand', name:'Подъём на носки стоя'},
-      {id:'crunch', name:'Скручивания'}
+      {id:'squat', m:'legs', name:'Приседания'},
+      {id:'dbpress', m:'shoulders', name:'Жим гантелей стоя'},
+      {id:'lunge', m:'legs', name:'Выпады'},
+      {id:'upright', m:'shoulders', name:'Тяга штанги к подбородку'},
+      {id:'calfstand', m:'legs', name:'Подъём на носки стоя'},
+      {id:'crunch', m:'core', name:'Скручивания'}
     ]},
     2: {name:'Верх', day:'Вт', ex:[
-      {id:'rowrev', name:'Тяга штанги в наклоне обратным хватом'},
-      {id:'bench', name:'Жим штанги на горизонтальной скамье'},
-      {id:'pullup', name:'Подтягивания обратным хватом'},
-      {id:'incline', name:'Жим гантелей под углом 30°'},
-      {id:'curlbar', name:'Подъём штанги на бицепс'},
-      {id:'kickback', name:'Разгибание руки в наклоне'}
+      {id:'rowrev', m:'back', name:'Тяга штанги в наклоне обратным хватом'},
+      {id:'bench', m:'chest', name:'Жим штанги на горизонтальной скамье'},
+      {id:'pullup', m:'back', name:'Подтягивания обратным хватом'},
+      {id:'incline', m:'chest', name:'Жим гантелей под углом 30°'},
+      {id:'curlbar', m:'arms', name:'Подъём штанги на бицепс'},
+      {id:'kickback', m:'arms', name:'Разгибание руки в наклоне'}
     ]},
     4: {name:'Ноги + плечи', day:'Чт', ex:[
-      {id:'legpress', name:'Жим платформы'},
-      {id:'lateral', name:'Разведение через стороны'},
-      {id:'leftext', name:'Разгибание ног'},
-      {id:'pulldownrope', name:'Тяга с верхнего блока к подбородку'},
-      {id:'calfsit', name:'Подъём на носки сидя'},
-      {id:'book', name:'Книжка'}
+      {id:'legpress', m:'legs', name:'Жим платформы'},
+      {id:'lateral', m:'shoulders', name:'Разведение через стороны'},
+      {id:'leftext', m:'legs', name:'Разгибание ног'},
+      {id:'pulldownrope', m:'shoulders', name:'Тяга с верхнего блока к подбородку'},
+      {id:'calfsit', m:'legs', name:'Подъём на носки сидя'},
+      {id:'book', m:'core', name:'Книжка'}
     ]},
     6: {name:'Верх', day:'Сб', ex:[
-      {id:'vbarrow', name:'Тяга вертикального блока перед собой'},
-      {id:'closegrip', name:'Жим узким хватом'},
-      {id:'hrow', name:'Тяга горизонтального блока'},
-      {id:'pushup', name:'Отжимания от пола'},
-      {id:'dips', name:'Отжимания на брусьях или от скамьи'},
-      {id:'curlstand', name:'Подъём гантелей на бицепс стоя'}
+      {id:'vbarrow', m:'back', name:'Тяга вертикального блока перед собой'},
+      {id:'closegrip', m:'arms', name:'Жим узким хватом'},
+      {id:'hrow', m:'back', name:'Тяга горизонтального блока'},
+      {id:'pushup', m:'chest', name:'Отжимания от пола'},
+      {id:'dips', m:'arms', name:'Отжимания на брусьях или от скамьи'},
+      {id:'curlstand', m:'arms', name:'Подъём гантелей на бицепс стоя'}
     ]}
     }}
   };
+
+  var MI = {
+    legs: '<path d="M14.2 18.6 13.2 27M17.8 18.6 18.8 27" class="acc"/>',
+    back: '<path d="M12.8 10.6 16 17 19.2 10.6" class="acc"/>',
+    chest: '<path d="M13.2 12.3h2.2M16.6 12.3h2.2" class="acc"/>',
+    shoulders: '<circle cx="12.6" cy="10.6" r="2.1" class="accf"/><circle cx="19.4" cy="10.6" r="2.1" class="accf"/>',
+    arms: '<path d="M12.6 10.6 9.6 16.4M19.4 10.6 22.4 16.4" class="acc"/>',
+    core: '<path d="M13.4 13.4h5.2M13.2 15.6h5.6M13.5 17.8h5" class="acc"/>'
+  };
+  function mIcon(g){
+    return '<span class="mi"><svg viewBox="0 0 32 32" fill="none" stroke-linecap="round" stroke-linejoin="round">' +
+      '<g class="mb"><circle cx="16" cy="5.2" r="3"/><path d="M12.6 9.6h6.8l.6 9H12z"/>' +
+      '<path d="M12.6 10.6 9.6 16.4M19.4 10.6 22.4 16.4"/>' +
+      '<path d="M14.2 18.6 13.2 27M17.8 18.6 18.8 27"/></g>' +
+      (MI[g] || '') + '</svg></span>';
+  }
   var SETS = 5, WSTEP = 2.5;
   function P(){ return PROGRAMS[db.protocol || 'p1'] || PROGRAMS.p1; }
   function DAYS(){ return P().days; }
@@ -452,7 +473,7 @@
       var full = sets.every(function(x){ return x.done && x.w && x.r; });
       return '<div class="ex' + (full ? ' done' : '') + '">' +
         '<div class="exhead"><span class="num">' + (i+1) + '</span>' +
-        '<span class="exname">' + ex.name + '</span>' +
+        '<span class="exname">' + mIcon(ex.m) + ex.name + '</span>' +
         '<span class="extarget">' + SETS + '×' + repsForWeek(cur.week) + '</span></div>' +
         '<div class="setgrid">' + sets.map(function(s, j){
           var done = s.done && s.w && s.r;
@@ -582,7 +603,7 @@
       var t = nextTarget(ex.id);
       if (!t) return '';
       var top = t.weights[t.weights.length - 1];
-      return '<div class="trow"><span class="t">' + ex.name + '</span><span class="n">' + fmt(top) + ' кг</span>' +
+      return '<div class="trow"><span class="t">' + mIcon(ex.m) + ex.name + '</span><span class="n">' + fmt(top) + ' кг</span>' +
         (t.okAll ? '<span class="tag up">+2,5</span>' : '<span class="tag">повтор</span>') + '</div>';
     }).join('');
     app.innerHTML = '<div class="bigmetric"><div class="k">Объём за тренировку</div>' +
