@@ -77,9 +77,17 @@
   .sheet .panel{position:absolute;left:0;right:0;bottom:0;background:var(--card);
     border-radius:24px 24px 0 0;padding:18px 18px calc(18px + env(safe-area-inset-bottom));
     border-top:1px solid var(--line)}
-  .sheet .title{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+  .sheet .title{display:flex;justify-content:space-between;align-items:flex-start;gap:10px;margin-bottom:14px}
   .sheet .title b{font-size:15px;font-weight:600}
   .sheet .title em{color:var(--ink3);font-style:normal;font-size:13px;margin-left:6px}
+  .stitle{display:flex;align-items:center;gap:11px;min-width:0;flex:1}
+  .stitle .mi{flex:0 0 auto;margin:0;background:rgba(198,242,78,.13);border-radius:13px;
+    padding:6px;display:flex;align-items:center;justify-content:center}
+  .stitle .mi svg{width:24px;height:24px}
+  .sblock{display:flex;flex-direction:column;gap:5px;min-width:0}
+  .sname{font-size:19px;font-weight:700;line-height:1.18;letter-spacing:-.2px;color:#FFFFFF}
+  .ssub{align-self:flex-start;font-size:11.5px;font-weight:700;color:var(--lime-ink);
+    background:var(--lime);border-radius:999px;padding:3px 9px;letter-spacing:.2px}
   .x{border:0;background:var(--card2);border-radius:999px;width:32px;height:32px;color:var(--ink2);font-size:15px}
   .lab{font-size:11px;color:var(--ink3);text-transform:uppercase;letter-spacing:1px;margin-bottom:8px}
   .stepper{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
@@ -138,7 +146,7 @@
 <div class="sheet" id="sheet">
   <div class="backdrop" data-close></div>
   <div class="panel">
-    <div class="title"><b id="sheetTitle">Подход</b><button class="x" data-close>✕</button></div>
+    <div class="title"><div class="stitle" id="sheetTitle">Подход</div><button class="x" data-close>✕</button></div>
     <div class="lab">Вес, кг</div>
     <div class="stepper">
       <button data-step="w" data-dir="-1">−</button>
@@ -515,7 +523,9 @@
     else if (l) { w = l.w; r = l.r; }
     else { w = 20; r = repsForWeek(cur.week); }
     edit = {exId: exId, idx: idx, w: w, r: r};
-    document.getElementById('sheetTitle').innerHTML = ex.name + '<em>подход ' + (idx + 1) + '</em>';
+    document.getElementById('sheetTitle').innerHTML = mIcon(ex.m) +
+      '<span class="sblock"><span class="sname">' + ex.name + '</span>' +
+      '<span class="ssub">подход ' + (idx + 1) + '</span></span>';
     var hint = '';
     if (prev) hint += 'Предыдущий подход: <b>' + fmt(prev.w) + ' кг × ' + prev.r + '</b>';
     if (l) hint += (hint ? ' · ' : '') + 'В прошлый раз: <b>' + fmt(l.w) + ' кг × ' + l.r + '</b>';
