@@ -15,7 +15,7 @@
   html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
     font-size:16px;line-height:1.35;overscroll-behavior:none}
-  body{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+  body{padding-bottom:calc(168px + env(safe-area-inset-bottom))}
   header{position:sticky;top:0;z-index:20;background:var(--bg);padding:14px 16px 8px;
     border-bottom:1px solid var(--line)}
   .hrow{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -65,6 +65,10 @@
   .stepper button{width:64px;height:64px;border-radius:16px;border:1px solid var(--line);
     background:#f7f7f7;font-size:26px;font-weight:600;color:var(--ink)}
   .stepper button:active{background:#e8e8e8}
+  .chips{display:flex;gap:6px;overflow-x:auto;padding:2px 0 12px;-webkit-overflow-scrolling:touch}
+  .chips button{flex:0 0 auto;border:1px solid var(--line);background:#f7f7f7;border-radius:999px;
+    padding:9px 13px;font-size:14px;color:var(--ink);font-weight:500}
+  .chips button:active{background:#e8e8e8}
   .lab{font-size:12px;color:var(--ink3);text-transform:uppercase;letter-spacing:.4px;
     margin-bottom:6px}
   .prev{font-size:13px;color:var(--ink2);margin-bottom:14px}
@@ -107,6 +111,7 @@
       <div class="val"><span id="wVal">0</span><span class="unit">кг</span></div>
       <button data-step="w" data-dir="1">+</button>
     </div>
+    <div class="chips" id="quickW"></div>
     <div class="lab">Повторы</div>
     <div class="stepper">
       <button data-step="r" data-dir="-1">−</button>
@@ -331,11 +336,22 @@
     document.getElementById('prevHint').textContent = l
       ? 'В прошлый раз: ' + l.w + ' кг × ' + l.r
       : 'Прошлого результата нет — ставим вручную';
+    renderQuick();
     paintSheet();
     Array.prototype.forEach.call(app.querySelectorAll('.set'), function(el){
       el.classList.toggle('active', el.getAttribute('data-ex') === exId && +el.getAttribute('data-i') === idx);
     });
     sheet.classList.add('open');
+  }
+  function renderQuick(){
+    var box = document.getElementById('quickW');
+    var vals = [20,25,30,35,40,50,60,70,80,90,100];
+    box.innerHTML = vals.map(function(v){
+      return '<button data-w="' + v + '"' + (v === edit.w ? ' style="border-color:#0f62fe;color:#0f62fe"' : '') + '>' + v + '</button>';
+    }).join('');
+    Array.prototype.forEach.call(box.querySelectorAll('[data-w]'), function(b){
+      b.onclick = function(){ edit.w = +b.getAttribute('data-w'); renderQuick(); paintSheet(); };
+    });
   }
   function paintSheet(){
     document.getElementById('wVal').textContent = edit.w;
