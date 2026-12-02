@@ -153,8 +153,21 @@
   if (TG) { try { TG.expand(); TG.setHeaderColor && TG.setHeaderColor('#0E1116');
     TG.setBackgroundColor && TG.setBackgroundColor('#0E1116'); } catch(e){} }
 
-  // ---------- программа: лист «Тренировка 1 период» ----------
-  var PROGRAM = {
+  // ---------- протоколы ----------
+  var PROGRAMS = {
+    p0: {label:'Период 0', single:true, singleDay:'0', fixedReps:20, days:{
+      '0': {name:'Всё тело', day:'Период 0', chip:'П0', ex:[
+        {id:'legpress0', name:'Жим ногами (платформа)'},
+        {id:'hrow0', name:'Горизонтальная тяга'},
+        {id:'bench0', name:'Жим штанги лёжа'},
+        {id:'leftext0', name:'Разгибание ног'},
+        {id:'vrow0', name:'Вертикальная тяга'},
+        {id:'dbpress0', name:'Жим гантелей стоя'},
+        {id:'legraise0', name:'Подъём ног в висе'}
+      ]}
+    }},
+    p1: {label:'Период 1', days:{
+
     1: {name:'Ноги + плечи', day:'Пн', ex:[
       {id:'squat', name:'Приседания'},
       {id:'dbpress', name:'Жим гантелей стоя'},
@@ -187,9 +200,13 @@
       {id:'dips', name:'Отжимания на брусьях или от скамьи'},
       {id:'curlstand', name:'Подъём гантелей на бицепс стоя'}
     ]}
+    }}
   };
   var SETS = 5, WSTEP = 2.5;
-  function repsForWeek(w){ return w <= 2 ? 20 : 15; }
+  function P(){ return PROGRAMS[db.protocol || 'p1'] || PROGRAMS.p1; }
+  function DAYS(){ return P().days; }
+  function repsForWeek(w){ if (P().fixedReps) return P().fixedReps; return w <= 2 ? 20 : 15; }
+
 
   var KEY = 'gym.v1';
   var db = load();
@@ -215,6 +232,7 @@
   function lastSets(exId){
     for (var i = db.sessions.length - 1; i >= 0; i--){
       var s = db.sessions[i];
+      if ((s.protocol || 'p1') !== (db.protocol || 'p1')) continue;
       if (s.sets && s.sets[exId] && s.sets[exId].length) return s.sets[exId];
     }
     return null;
@@ -233,8 +251,8 @@
   var cur = null;
 
   function startSession(day){
-    cur = {type: day, date: ymd(new Date()), week: periodWeek(), sets:{}};
-    PROGRAM[day].ex.forEach(function(ex){
+    cur = {type: day, protocol: db.protocol || 'p1', date: ymd(new Date()), week: periodWeek(), sets:{}};
+    DAYS()[day].ex.forEach(function(ex){
       var t = nextTarget(ex.id) || lastSets(ex.id);
       cur.sets[ex.id] = [];
       for (var i = 0; i < SETS; i++){
@@ -257,16 +275,22 @@
     document.getElementById('subtitle').textContent = sub;
     dayChip.textContent = chip || '';
     dayChip.style.display = chip ? '' : 'none';
-    weekPill.textContent = week ? ('нед. ' + week + ' / 4') : ('нед. ' + periodWeek() + ' / 4');
+    weekPill.textContent = P().fixedReps ? (P().label + ' · 20×5')
+      : (week ? ('нед. ' + week + ' / 4') : ('нед. ' + periodWeek() + ' / 4'));
     weekPill.className = 'chip' + (week ? ' lime' : '');
     progBar.style.width = (progress || 0) + '%';
   }
 
   function renderHome(){
     var today = new Date(), d = today.getDay();
-    var prog = PROGRAM[d];
-    setHeader('Зал', DOW[d] + ', ' + today.getDate() + '.' + pad(today.getMonth()+1), '', null, 0);
-    var html = '';
+    var days = DAYS(), single = P().singleDay;
+    var prog = single ? days[single] : days[d];
+    setHeader('Зал', DOW[d] + ', ' + today.getDate() + '.' + pad(today.getMonth()+1),
+      P().label ? P().label.toUpperCase() : '', null, 0);
+    var html = '<div class="quick" id="protoSw">' + Object.keys(PROGRAMS).map(function(k){
+      return '<button data-p="' + k + '"' + (k === (db.protocol || 'p1') ? ' class="sel"' : '') + '>' +
+        PROGRAMS[k].label + '</button>';
+    }).join('') + '</div>';
     if (prog){
       html += '<div class="bigmetric"><div class="k">Сегодня · ' + prog.day + '</div>' +
         '<div class="v" style="font-size:28px;letter-spacing:-.6px">' + prog.name + '</div>' +
@@ -285,43 +309,48 @@
       bar.innerHTML = '<button class="primary" id="startBtn">Начать тренировку</button>';
     } else {
       var nextDay = null;
-      for (var k = 1; k <= 7; k++){ var dd = (d + k) % 7; if (PROGRAM[dd]) { nextDay = dd; break; } }
+      for (var k = 1; k <= 7; k++){ var dd = (d + k) % 7; if (days[dd]) { nextDay = dd; break; } }
       html += '<div class="ex rest"><div class="big">○</div><b>Сегодня отдых</b>' +
-        'Следующая — ' + PROGRAM[nextDay].day + ', ' + PROGRAM[nextDay].name.toLowerCase() + '</div>';
+        'Следующая — ' + days[nextDay].day + ', ' + days[nextDay].name.toLowerCase() + '</div>';
       bar.innerHTML = '<button class="primary" id="otherBtn">Выбрать тренировку</button>';
     }
     html += '<button class="ghost" id="histBtn2">История тренировок</button>';
     app.innerHTML = html;
 
     var sb = document.getElementById('startBtn');
-    if (sb) sb.onclick = function(){ startSession(d); };
+    if (sb) sb.onclick = function(){ startSession(prog === days[single] ? single : d); };
+    var sw = document.getElementById('protoSw');
+    if (sw) Array.prototype.forEach.call(sw.querySelectorAll('[data-p]'), function(b){
+      b.onclick = function(){ db.protocol = b.getAttribute('data-p'); save(); renderHome(); };
+    });
     var ob = document.getElementById('otherBtn');
     if (ob) ob.onclick = renderPicker;
     document.getElementById('histBtn2').onclick = renderHistory;
   }
 
   function renderPicker(){
+    var days = DAYS();
     setHeader('Выбор', 'какая тренировка сегодня', '', null, 0);
-    app.innerHTML = Object.keys(PROGRAM).map(function(k){
+    app.innerHTML = Object.keys(days).map(function(k){
       return '<div class="ex" data-day="' + k + '"><div class="exhead"><span class="num">' +
-        PROGRAM[k].day + '</span><span class="exname">' + PROGRAM[k].name + '</span><span class="extarget">' +
-        PROGRAM[k].ex.length + ' упр.</span></div></div>';
+        days[k].day + '</span><span class="exname">' + days[k].name + '</span><span class="extarget">' +
+        days[k].ex.length + ' упр.</span></div></div>';
     }).join('');
     bar.innerHTML = '<button class="ghost" id="backBtn" style="margin-top:0">Назад</button>';
     document.getElementById('backBtn').onclick = renderHome;
     Array.prototype.forEach.call(app.querySelectorAll('[data-day]'), function(el){
-      el.onclick = function(){ startSession(+el.getAttribute('data-day')); };
+      el.onclick = function(){ startSession(el.getAttribute('data-day')); };
     });
   }
 
   function renderWorkout(){
-    var day = cur.type, prog = PROGRAM[day];
+    var day = cur.type, prog = DAYS()[day];
     var doneSets = 0, totalSets = 0;
     prog.ex.forEach(function(ex){
       cur.sets[ex.id].forEach(function(s){ totalSets++; if (s.w && s.r) doneSets++; });
     });
     setHeader(prog.name, prog.day + ' · ' + SETS + '×' + repsForWeek(cur.week),
-      DOW[day], cur.week, totalSets ? Math.round(doneSets / totalSets * 100) : 0);
+      prog.chip || DOW[day], cur.week, totalSets ? Math.round(doneSets / totalSets * 100) : 0);
 
     app.innerHTML = prog.ex.map(function(ex, i){
       var sets = cur.sets[ex.id];
@@ -407,14 +436,14 @@
   };
 
   function findByEx(id){
-    var all = [];
-    Object.keys(PROGRAM).forEach(function(k){ all = all.concat(PROGRAM[k].ex); });
+    var days = DAYS(), all = [];
+    Object.keys(days).forEach(function(k){ all = all.concat(days[k].ex); });
     for (var i = 0; i < all.length; i++) if (all[i].id === id) return all[i];
     return {name:id};
   }
 
   function finish(){
-    var prog = PROGRAM[cur.type], volume = 0, filled = 0, total = 0;
+    var prog = DAYS()[cur.type], volume = 0, filled = 0, total = 0;
     prog.ex.forEach(function(ex){
       cur.sets[ex.id].forEach(function(s){
         total++;
@@ -427,14 +456,14 @@
       var filledSets = cur.sets[k].filter(function(s){ return s && s.w && s.r; });
       if (filledSets.length) saved[k] = filledSets;
     });
-    db.sessions.push({date: cur.date, type: cur.type, week: cur.week, sets: saved,
-      volume: Math.round(volume), saved: true});
+    db.sessions.push({date: cur.date, type: cur.type, protocol: cur.protocol, week: cur.week,
+      sets: saved, volume: Math.round(volume), saved: true});
     save();
     renderSummary(volume, filled, total);
   }
 
   function renderSummary(volume, filled, total){
-    var prog = PROGRAM[cur.type];
+    var prog = DAYS()[cur.type];
     setHeader('Готово', prog.name + ' · ' + cur.date.split('-').reverse().join('.'), prog.day, null, 100);
     var rows = prog.ex.map(function(ex){
       var t = nextTarget(ex.id);
@@ -459,9 +488,10 @@
       app.innerHTML = '<div class="empty">Пока пусто — запиши первую.</div>';
     } else {
       app.innerHTML = '<div class="ex">' + db.sessions.slice().reverse().map(function(s){
-        var prog = PROGRAM[s.type] || {name:'Тренировка', day:'—'};
+        var prog = (PROGRAMS[s.protocol || 'p1'] || PROGRAMS.p1).days[s.type] || {name:'Тренировка', day:'—'};
         return '<div class="hist"><div><div>' + prog.day + ' · ' + prog.name + '</div>' +
-          '<div class="d">' + s.date.split('-').reverse().join('.') + ' · нед. ' + s.week + '</div></div>' +
+          '<div class="d">' + s.date.split('-').reverse().join('.') +
+            ((s.protocol || 'p1') === 'p1' ? ' · нед. ' + s.week : '') + '</div></div>' +
           '<div class="v">' + (s.volume || 0).toLocaleString('ru-RU') + ' кг</div></div>';
       }).join('') + '</div>';
     }
@@ -470,6 +500,7 @@
   }
 
   weekPill.onclick = function(){
+    if (P().fixedReps) return;
     db.week = (db.week || periodWeek()) % 4 + 1;
     save();
     if (cur){ cur.week = db.week; renderWorkout(); } else renderHome();
