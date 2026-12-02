@@ -85,7 +85,7 @@
     padding:6px;display:flex;align-items:center;justify-content:center}
   .stitle .mi svg{width:24px;height:24px}
   .sblock{display:flex;flex-direction:column;gap:5px;min-width:0}
-  .sname{font-size:38px;font-weight:700;line-height:1.05;letter-spacing:-1.5px;color:#FFFFFF;
+  .sname{font-size:26px;font-weight:700;line-height:1.15;letter-spacing:-.6px;color:#FFFFFF;
     font-variant-numeric:tabular-nums}
   .ssub{align-self:flex-start;font-size:11.5px;font-weight:700;color:var(--lime-ink);
     background:var(--lime);border-radius:999px;padding:3px 9px;letter-spacing:.2px}
@@ -541,7 +541,7 @@
   function fitTitle(){
     var el = document.querySelector('#sheetTitle .sname');
     if (!el) return;
-    var sizes = [38, 34, 30], i = 0, maxLines = 3;
+    var sizes = [26, 24, 22], i = 0, maxLines = 3;
     el.style.fontSize = sizes[0] + 'px';
     function lines(){
       var lh = parseFloat(getComputedStyle(el).lineHeight) || 40;
