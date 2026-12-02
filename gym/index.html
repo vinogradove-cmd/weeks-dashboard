@@ -45,6 +45,8 @@
     text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
   .set .w{font-size:15px;font-weight:700;font-variant-numeric:tabular-nums;letter-spacing:-.2px}
   .set .r{font-size:10.5px;color:var(--ink3);margin-top:2px}
+  .set.hint .w{color:var(--ink3);font-weight:600}
+  .set.hint .r{color:var(--ink3)}
   .set.filled{background:rgba(198,242,78,.1);border-color:rgba(198,242,78,.4)}
   .set.filled .w{color:var(--lime)}
   .set.filled .r{color:rgba(198,242,78,.7)}
@@ -259,12 +261,13 @@
     cur = {type: day, protocol: db.protocol || 'p1', date: ymd(new Date()), week: periodWeek(), sets:{}};
     DAYS()[day].ex.forEach(function(ex){
       var t = nextTarget(ex.id) || lastSets(ex.id);
+      var ws = t ? (t.weights ? t.weights : t.map(function(x){ return x && x.w; })) : [];
+      var fb = null;
+      for (var q = 0; q < ws.length; q++) if (ws[q]) fb = ws[q];
       cur.sets[ex.id] = [];
       for (var i = 0; i < SETS; i++){
-        var base = null;
-        if (t && t.weights && t.weights[i] != null) base = t.weights[i];
-        else if (t && t[i]) base = t[i].w;
-        cur.sets[ex.id].push({w: base, r: base ? repsForWeek(cur.week) : null});
+        var base = (ws[i] != null && ws[i]) ? ws[i] : fb;
+        cur.sets[ex.id].push({w: base, r: base ? repsForWeek(cur.week) : null, done: false});
       }
     });
     renderWorkout();
@@ -354,23 +357,25 @@
     var day = cur.type, prog = DAYS()[day];
     var doneSets = 0, totalSets = 0;
     prog.ex.forEach(function(ex){
-      cur.sets[ex.id].forEach(function(s){ totalSets++; if (s.w && s.r) doneSets++; });
+      cur.sets[ex.id].forEach(function(s){ totalSets++; if (s.done && s.w && s.r) doneSets++; });
     });
     setHeader(prog.name, prog.day + ' · ' + SETS + '×' + repsForWeek(cur.week),
       prog.chip || DOW[day], cur.week, totalSets ? Math.round(doneSets / totalSets * 100) : 0);
 
     app.innerHTML = prog.ex.map(function(ex, i){
       var sets = cur.sets[ex.id];
-      var full = sets.every(function(x){ return x.w && x.r; });
+      var full = sets.every(function(x){ return x.done && x.w && x.r; });
       return '<div class="ex' + (full ? ' done' : '') + '">' +
         '<div class="exhead"><span class="num">' + (i+1) + '</span>' +
         '<span class="exname">' + ex.name + '</span>' +
         '<span class="extarget">' + SETS + '×' + repsForWeek(cur.week) + '</span></div>' +
         '<div class="setgrid">' + sets.map(function(s, j){
-          var filled = s.w && s.r;
-          return '<div class="set' + (filled ? ' filled' : '') + '" data-ex="' + ex.id + '" data-i="' + j + '">' +
-            '<div class="w">' + (filled ? fmt(s.w) : '·') + '</div>' +
-            '<div class="r">' + (filled ? s.r : (j+1)) + '</div></div>';
+          var done = s.done && s.w && s.r;
+          var cls = done ? ' filled' : (s.w ? ' hint' : '');
+          var w = done || s.w ? fmt(s.w) : '·';
+          return '<div class="set' + cls + '" data-ex="' + ex.id + '" data-i="' + j + '">' +
+            '<div class="w">' + w + '</div>' +
+            '<div class="r">' + (done ? s.r : (j+1)) + '</div></div>';
         }).join('') + '</div></div>';
     }).join('');
 
@@ -392,12 +397,23 @@
     var s = cur.sets[exId][idx];
     var last = lastSets(exId);
     var l = last && last[idx] ? last[idx] : null;
-    edit = {exId: exId, idx: idx, w: (s.w != null ? s.w : (l ? l.w : 20)),
-            r: (s.r != null ? s.r : (l ? l.r : repsForWeek(cur.week)))};
+    var prev = null;
+    for (var q = idx - 1; q >= 0; q--){
+      var ps = cur.sets[exId][q];
+      if (ps && ps.done && ps.w) { prev = ps; break; }
+    }
+    var w, r;
+    if (s.done && s.w != null) { w = s.w; r = s.r; }
+    else if (prev) { w = prev.w; r = prev.r; }
+    else if (s.w != null) { w = s.w; r = (s.r != null ? s.r : repsForWeek(cur.week)); }
+    else if (l) { w = l.w; r = l.r; }
+    else { w = 20; r = repsForWeek(cur.week); }
+    edit = {exId: exId, idx: idx, w: w, r: r};
     document.getElementById('sheetTitle').innerHTML = ex.name + '<em>подход ' + (idx + 1) + '</em>';
-    document.getElementById('prevHint').innerHTML = l
-      ? 'В прошлый раз: <b>' + fmt(l.w) + ' кг × ' + l.r + '</b>'
-      : 'Прошлого результата нет';
+    var hint = '';
+    if (prev) hint += 'Предыдущий подход: <b>' + fmt(prev.w) + ' кг × ' + prev.r + '</b>';
+    if (l) hint += (hint ? ' · ' : '') + 'В прошлый раз: <b>' + fmt(l.w) + ' кг × ' + l.r + '</b>';
+    document.getElementById('prevHint').innerHTML = hint || 'Прошлого результата нет';
     renderQuick(); paintSheet();
     Array.prototype.forEach.call(app.querySelectorAll('.set'), function(el){
       el.classList.toggle('active', el.getAttribute('data-ex') === exId && +el.getAttribute('data-i') === idx);
@@ -438,7 +454,7 @@
   document.getElementById('okSet').onclick = function(){
     if (!edit) return;
     var exId = edit.exId, i = edit.idx;
-    cur.sets[exId][i] = {w: edit.w, r: edit.r};
+    cur.sets[exId][i] = {w: edit.w, r: edit.r, done: true};
     closeSheet(); renderWorkout();
     if (i + 1 < cur.sets[exId].length) setTimeout(function(){ openSheet(exId, i + 1); }, 70);
   };
@@ -455,13 +471,13 @@
     prog.ex.forEach(function(ex){
       cur.sets[ex.id].forEach(function(s){
         total++;
-        if (s.w && s.r){ filled++; volume += s.w * s.r; }
+        if (s.done && s.w && s.r){ filled++; volume += s.w * s.r; }
       });
     });
     if (!filled){ if (TG && TG.showAlert) TG.showAlert('Пока ни одного подхода'); return; }
     var saved = {};
     Object.keys(cur.sets).forEach(function(k){
-      var filledSets = cur.sets[k].filter(function(s){ return s && s.w && s.r; });
+      var filledSets = cur.sets[k].filter(function(s){ return s && s.done && s.w && s.r; }).map(function(s){ return {w:s.w, r:s.r}; });
       if (filledSets.length) saved[k] = filledSets;
     });
     db.sessions.push({date: cur.date, type: cur.type, protocol: cur.protocol, week: cur.week,
