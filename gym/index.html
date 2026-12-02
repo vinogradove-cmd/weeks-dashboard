@@ -17,7 +17,7 @@
   html,body{margin:0;padding:0;background:var(--bg);color:var(--ink);
     font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
     font-size:16px;line-height:1.35;overscroll-behavior:none}
-  body{padding-bottom:calc(150px + env(safe-area-inset-bottom))}
+  body{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
   header{position:sticky;top:0;z-index:20;background:linear-gradient(180deg,var(--bg) 70%,rgba(14,17,22,.85));
     padding:16px 18px 12px;backdrop-filter:blur(8px)}
   .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:10px}
@@ -49,7 +49,12 @@
   .set.filled .w{color:var(--lime)}
   .set.filled .r{color:rgba(198,242,78,.7)}
   .set.active{border-color:var(--lime);box-shadow:0 0 0 2px rgba(198,242,78,.25)}
-  .barbtn{position:fixed;left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom));z-index:30}
+  .barbtn{position:fixed;left:14px;right:14px;bottom:calc(12px + env(safe-area-inset-bottom));z-index:30}
+  .barbtn.row{display:flex;gap:8px}
+  .barbtn.row button{width:auto}
+  .barbtn.row .primary{flex:7 1 0;padding:14px 10px;font-size:16px;border-radius:14px}
+  .barbtn.row .ghost{flex:3 1 0;margin-top:0;padding:14px 6px;font-size:13px;border-radius:14px;
+    white-space:nowrap;background:var(--card2);border-color:var(--card2)}
   button.primary{width:100%;border:0;border-radius:16px;background:var(--lime);color:var(--lime-ink);
     font-size:17px;font-weight:700;padding:17px;cursor:pointer;letter-spacing:-.2px;
     box-shadow:0 8px 24px rgba(198,242,78,.18)}
@@ -282,6 +287,7 @@
   }
 
   function renderHome(){
+    bar.className = 'barbtn';
     var today = new Date(), d = today.getDay();
     var days = DAYS(), single = P().singleDay;
     var prog = single ? days[single] : days[d];
@@ -329,6 +335,7 @@
   }
 
   function renderPicker(){
+    bar.className = 'barbtn';
     var days = DAYS();
     setHeader('Выбор', 'какая тренировка сегодня', '', null, 0);
     app.innerHTML = Object.keys(days).map(function(k){
@@ -367,6 +374,7 @@
         }).join('') + '</div></div>';
     }).join('');
 
+    bar.className = 'barbtn row';
     bar.innerHTML = '<button class="primary" id="finBtn">Завершить</button>' +
       '<button class="ghost" id="homeBtn">На главную</button>';
     document.getElementById('finBtn').onclick = finish;
@@ -463,6 +471,7 @@
   }
 
   function renderSummary(volume, filled, total){
+    bar.className = 'barbtn';
     var prog = DAYS()[cur.type];
     setHeader('Готово', prog.name + ' · ' + cur.date.split('-').reverse().join('.'), prog.day, null, 100);
     var rows = prog.ex.map(function(ex){
@@ -483,6 +492,7 @@
   }
 
   function renderHistory(){
+    bar.className = 'barbtn';
     setHeader('История', db.sessions.length + ' тренировок', '', null, 0);
     if (!db.sessions.length){
       app.innerHTML = '<div class="empty">Пока пусто — запиши первую.</div>';
