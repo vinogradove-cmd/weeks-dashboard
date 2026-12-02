@@ -224,7 +224,8 @@
     if (!last) return null;
     var targetReps = repsForWeek(periodWeek());
     var okAll = last.length >= SETS && last.every(function(x){ return x && x.r >= targetReps; });
-    var weights = last.map(function(x){ return x ? x.w : 0; });
+    var weights = last.filter(function(x){ return x && x.w; }).map(function(x){ return x.w; });
+    if (!weights.length) return null;
     if (okAll) weights = weights.map(function(w,i){ return i === 0 ? w : round2(w + WSTEP); });
     return {weights: weights, okAll: okAll};
   }
@@ -421,7 +422,12 @@
       });
     });
     if (!filled){ if (TG && TG.showAlert) TG.showAlert('Пока ни одного подхода'); return; }
-    db.sessions.push({date: cur.date, type: cur.type, week: cur.week, sets: cur.sets,
+    var saved = {};
+    Object.keys(cur.sets).forEach(function(k){
+      var filledSets = cur.sets[k].filter(function(s){ return s && s.w && s.r; });
+      if (filledSets.length) saved[k] = filledSets;
+    });
+    db.sessions.push({date: cur.date, type: cur.type, week: cur.week, sets: saved,
       volume: Math.round(volume), saved: true});
     save();
     renderSummary(volume, filled, total);
