@@ -108,6 +108,8 @@
     text-transform:uppercase;letter-spacing:.4px;font-weight:700}
   .tag.up{background:rgba(198,242,78,.14);color:var(--lime)}
   .empty{color:var(--ink3);font-size:14px;text-align:center;padding:26px}
+  .note{background:rgba(255,107,107,.1);border:1px solid rgba(255,107,107,.35);color:#FFB4B4;
+    border-radius:14px;padding:10px 12px;font-size:13px;margin:12px 0 0}
   .hist{display:flex;justify-content:space-between;align-items:center;padding:12px 0;
     border-bottom:1px solid var(--line);font-size:14px}
   .hist:last-child{border:0}
@@ -223,6 +225,30 @@
   }
   function save(){ try { localStorage.setItem(KEY, JSON.stringify(db)); } catch(e){} }
 
+  var CURKEY = KEY + '.cur';
+  function saveCur(){
+    try {
+      if (cur) localStorage.setItem(CURKEY, JSON.stringify(cur));
+      else localStorage.removeItem(CURKEY);
+    } catch(e){}
+  }
+  function loadCur(){
+    try {
+      var raw = localStorage.getItem(CURKEY);
+      if (!raw) return null;
+      var c = JSON.parse(raw);
+      if (!c || c.date !== ymd(new Date())) return null;
+      return c;
+    } catch(e){ return null; }
+  }
+  function countDone(c){
+    var n = 0;
+    Object.keys(c.sets || {}).forEach(function(k){
+      (c.sets[k] || []).forEach(function(s){ if (s && s.done && s.w && s.r) n++; });
+    });
+    return n;
+  }
+
   function ymd(d){ return d.getFullYear() + '-' + pad(d.getMonth()+1) + '-' + pad(d.getDate()); }
   function pad(n){ return n < 10 ? '0' + n : '' + n; }
   function round2(v){ return Math.round(v * 2) / 2; }
@@ -257,6 +283,52 @@
 
   var cur = null;
 
+  function buildPayload(){
+    var out = [];
+    db.sessions.forEach(function(s){
+      if (s.synced !== false) return;
+      var prog = (PROGRAMS[s.protocol || 'p1'] || PROGRAMS.p1);
+      var day = prog.days[s.type] || {ex: [], name: 'Тренировка'};
+      var names = {};
+      (day.ex || []).forEach(function(e){ names[e.id] = e.name; });
+      var sets = [];
+      Object.keys(s.sets || {}).forEach(function(exId){
+        (s.sets[exId] || []).forEach(function(x, i){
+          sets.push({ex: names[exId] || exId, idx: i + 1, w: x.w, r: x.r});
+        });
+      });
+      out.push({date: s.date, time: s.time || '', protocol: prog.label,
+                day: day.name, sets: sets});
+    });
+    return {sessions: out};
+  }
+
+  function flash(text){
+    try {
+      if (TG && TG.showAlert && TG.initData){ TG.showAlert(text); return; }
+    } catch(e){}
+    var n = document.getElementById('note');
+    if (n){ n.textContent = text; n.style.display = ''; }
+  }
+
+  function canSend(){
+    var w = window.Telegram && window.Telegram.WebApp;
+    if (!w || typeof w.sendData !== 'function') return false;
+    return !!w.initData && !!w.platform && w.platform !== 'unknown';
+  }
+
+  function sendToSheet(){
+    if (!canSend()) return false;
+    var payload = buildPayload();
+    if (!payload.sessions.length) return true;
+    try {
+      Telegram.WebApp.sendData(JSON.stringify(payload));
+      db.sessions.forEach(function(s){ if (s.synced === false) s.synced = true; });
+      save();
+      return true;
+    } catch(e){ return false; }
+  }
+
   function startSession(day){
     cur = {type: day, protocol: db.protocol || 'p1', date: ymd(new Date()), week: periodWeek(), sets:{}};
     DAYS()[day].ex.forEach(function(ex){
@@ -270,6 +342,7 @@
         cur.sets[ex.id].push({w: base, r: base ? repsForWeek(cur.week) : null, done: false});
       }
     });
+    saveCur();
     renderWorkout();
   }
 
@@ -315,6 +388,13 @@
           return '<div class="trow"><span class="t"><b style="color:var(--ink3);font-weight:600">' +
             (i+1) + '.</b> ' + ex.name + '</span>' + tail + '</div>';
         }).join('') + '</div>';
+      var unfinished = cur && cur.date === ymd(new Date()) && countDone(cur) > 0;
+      if (unfinished){
+        html = '<div class="ex" id="resumeBox"><div class="exhead" style="margin-bottom:6px">' +
+          '<span class="exname">Незавершённая тренировка</span>' +
+          '<span class="extarget">' + countDone(cur) + ' подх.</span></div>' +
+          '<button class="ghost" id="resumeBtn" style="margin-top:0">Продолжить</button></div>' + html;
+      }
       bar.innerHTML = '<button class="primary" id="startBtn">Начать тренировку</button>';
     } else {
       var nextDay = null;
@@ -327,7 +407,12 @@
     app.innerHTML = html;
 
     var sb = document.getElementById('startBtn');
-    if (sb) sb.onclick = function(){ startSession(prog === days[single] ? single : d); };
+    if (sb) sb.onclick = function(){
+      if (cur && cur.date === ymd(new Date())) renderWorkout();
+      else startSession(prog === days[single] ? single : d);
+    };
+    var rb = document.getElementById('resumeBtn');
+    if (rb) rb.onclick = function(){ renderWorkout(); };
     var sw = document.getElementById('protoSw');
     if (sw) Array.prototype.forEach.call(sw.querySelectorAll('[data-p]'), function(b){
       b.onclick = function(){ db.protocol = b.getAttribute('data-p'); save(); renderHome(); };
@@ -455,6 +540,7 @@
     if (!edit) return;
     var exId = edit.exId, i = edit.idx;
     cur.sets[exId][i] = {w: edit.w, r: edit.r, done: true};
+    saveCur();
     closeSheet(); renderWorkout();
     if (i + 1 < cur.sets[exId].length) setTimeout(function(){ openSheet(exId, i + 1); }, 70);
   };
@@ -474,14 +560,16 @@
         if (s.done && s.w && s.r){ filled++; volume += s.w * s.r; }
       });
     });
-    if (!filled){ if (TG && TG.showAlert) TG.showAlert('Пока ни одного подхода'); return; }
+    if (!filled){ flash('Пока ни одного подхода'); return; }
     var saved = {};
     Object.keys(cur.sets).forEach(function(k){
       var filledSets = cur.sets[k].filter(function(s){ return s && s.done && s.w && s.r; }).map(function(s){ return {w:s.w, r:s.r}; });
       if (filledSets.length) saved[k] = filledSets;
     });
+    var now = new Date();
     db.sessions.push({date: cur.date, type: cur.type, protocol: cur.protocol, week: cur.week,
-      sets: saved, volume: Math.round(volume), saved: true});
+      time: pad(now.getHours()) + ':' + pad(now.getMinutes()),
+      sets: saved, volume: Math.round(volume), saved: true, synced: false});
     save();
     renderSummary(volume, filled, total);
   }
@@ -502,9 +590,19 @@
       '<div class="k" style="margin-top:6px;text-transform:none;letter-spacing:0;font-size:13px">' +
       filled + ' из ' + total + ' подходов</div></div>' +
       '<div class="ex"><div class="exhead" style="margin-bottom:2px"><span class="exname">' +
-      'Цель на следующую</span></div>' + rows + '</div>';
-    bar.innerHTML = '<button class="primary" id="homeBtn">На главную</button>';
-    document.getElementById('homeBtn').onclick = function(){ cur = null; renderHome(); };
+      'Цель на следующую</span></div>' + rows + '</div>' +
+      '<div class="note" id="note" style="display:none"></div>';
+    bar.className = 'barbtn row';
+    bar.innerHTML = '<button class="primary" id="sheetBtn">В таблицу</button>' +
+      '<button class="ghost" id="homeBtn">На главную</button>';
+    document.getElementById('sheetBtn').onclick = function(){
+      if (!canSend()){
+        flash('Открой дневник кнопкой «Открыть дневник» в чате бота — тогда тренировка уйдёт в таблицу.');
+        return;
+      }
+      sendToSheet();
+    };
+    document.getElementById('homeBtn').onclick = function(){ cur = null; saveCur(); renderHome(); };
   }
 
   function renderHistory(){
@@ -533,7 +631,9 @@
   };
   document.getElementById('histBtn').onclick = renderHistory;
 
-  renderHome();
+  cur = loadCur();
+  if (cur && countDone(cur) > 0) renderWorkout();
+  else { cur = null; renderHome(); }
 })();
 </script>
 </body>
