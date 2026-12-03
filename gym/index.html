@@ -102,6 +102,9 @@
   .quick button{flex:0 0 auto;border:1px solid var(--line);background:var(--bg2);border-radius:999px;
     padding:9px 13px;font-size:14px;color:var(--ink2);font-weight:600}
   .quick button.sel{border-color:var(--lime);color:var(--lime)}
+  .wsum{font-size:13px;color:var(--ink2);margin:-6px 0 14px;text-align:center}
+  .wsum b{color:var(--lime);font-weight:700}
+  .diag{font-size:11.5px;color:var(--ink3);margin-top:12px;text-align:center}
   .prev{font-size:13px;color:var(--ink3);margin-bottom:16px}
   .prev b{color:var(--ink2);font-weight:600}
   .row2{display:flex;gap:10px}
@@ -148,12 +151,13 @@
   <div class="backdrop" data-close></div>
   <div class="panel">
     <div class="title"><div class="stitle" id="sheetTitle">Подход</div><button class="x" data-close>✕</button></div>
-    <div class="lab">Вес, кг</div>
+    <div class="lab" id="wLab">Вес, кг</div>
     <div class="stepper">
       <button data-step="w" data-dir="-1">−</button>
       <div class="val"><span id="wVal">0</span><span class="unit">кг</span></div>
       <button data-step="w" data-dir="1">+</button>
     </div>
+    <div class="wsum" id="wSum" style="display:none"></div>
     <div class="quick" id="quickW"></div>
     <div class="lab">Повторы</div>
     <div class="stepper">
@@ -225,6 +229,10 @@
     ]}
     }}
   };
+
+  // вес снаряда: то, что уже висит/стоит по умолчанию (гриф, каретка платформы)
+  var BASE = {bench0:20, bench:20, legpress0:53, legpress:53};
+  function baseOf(id){ return BASE[id] || 0; }
 
   var MI = {
     legs: '<path d="M14.2 18.6 13.2 27M17.8 18.6 18.8 27" class="acc"/>',
@@ -341,22 +349,31 @@
     if (n){ n.textContent = text; n.style.display = ''; }
   }
 
-  function canSend(){
+  function tgDiag(){
     var w = window.Telegram && window.Telegram.WebApp;
-    if (!w || typeof w.sendData !== 'function') return false;
-    return !!w.initData && !!w.platform && w.platform !== 'unknown';
+    if (!w) return 'Telegram-скрипт не загрузился';
+    if (!w.initData) return 'открыто вне Telegram (' + (w.platform || '—') + ')';
+    return (w.platform || '—') + ', initData ' + w.initData.length + ' симв.';
   }
 
+  function canSend(){
+    var w = window.Telegram && window.Telegram.WebApp;
+    return !!(w && typeof w.sendData === 'function' && w.initData);
+  }
+
+  // 'пусто' — ушло успешно, иначе текст причины
   function sendToSheet(){
-    if (!canSend()) return false;
+    var w = window.Telegram && window.Telegram.WebApp;
+    if (!w) return 'Telegram-скрипт не загрузился';
+    if (typeof w.sendData !== 'function') return 'нет sendData (' + tgDiag() + ')';
+    if (!w.initData) return 'не из Telegram: ' + tgDiag();
     var payload = buildPayload();
-    if (!payload.sessions.length) return true;
-    try {
-      Telegram.WebApp.sendData(JSON.stringify(payload));
-      db.sessions.forEach(function(s){ if (s.synced === false) s.synced = true; });
-      save();
-      return true;
-    } catch(e){ return false; }
+    if (!payload.sessions.length) return 'нечего отправлять';
+    try { w.sendData(JSON.stringify(payload)); }
+    catch(e){ return 'ошибка sendData: ' + ((e && e.message) || e) + ' (' + tgDiag() + ')'; }
+    db.sessions.forEach(function(s){ if (s.synced === false) s.synced = true; });
+    save();
+    return '';
   }
 
   function startSession(day){
@@ -523,7 +540,8 @@
     else if (s.w != null) { w = s.w; r = (s.r != null ? s.r : repsForWeek(cur.week)); }
     else if (l) { w = l.w; r = l.r; }
     else { w = 20; r = repsForWeek(cur.week); }
-    edit = {exId: exId, idx: idx, w: w, r: r};
+    var base = baseOf(exId);
+    edit = {exId: exId, idx: idx, add: Math.max(0, round2(w - base)), r: r, base: base};
     document.getElementById('sheetTitle').innerHTML = mIcon(ex.m) +
       '<span class="sblock"><span class="sname">' + ex.name + '</span>' +
       '<span class="ssub">подход ' + (idx + 1) + '</span></span>';
@@ -531,6 +549,7 @@
     if (prev) hint += 'Предыдущий подход: <b>' + fmt(prev.w) + ' кг × ' + prev.r + '</b>';
     if (l) hint += (hint ? ' · ' : '') + 'В прошлый раз: <b>' + fmt(l.w) + ' кг × ' + l.r + '</b>';
     document.getElementById('prevHint').innerHTML = hint || 'Прошлого результата нет';
+    document.getElementById('wLab').textContent = base ? 'Блины, кг' : 'Вес, кг';
     renderQuick(); paintSheet();
     Array.prototype.forEach.call(app.querySelectorAll('.set'), function(el){
       el.classList.toggle('active', el.getAttribute('data-ex') === exId && +el.getAttribute('data-i') === idx);
@@ -554,15 +573,20 @@
     var box = document.getElementById('quickW');
     var vals = [20,25,30,35,40,45,50,60,70,80,90,100];
     box.innerHTML = vals.map(function(v){
-      return '<button data-w="' + v + '"' + (v === edit.w ? ' class="sel"' : '') + '>' + v + '</button>';
+      return '<button data-w="' + v + '"' + (v === edit.add ? ' class="sel"' : '') + '>' + (edit.base ? '+' + v : v) + '</button>';
     }).join('');
     Array.prototype.forEach.call(box.querySelectorAll('[data-w]'), function(b){
-      b.onclick = function(){ edit.w = +b.getAttribute('data-w'); renderQuick(); paintSheet(); };
+      b.onclick = function(){ edit.add = +b.getAttribute('data-w'); renderQuick(); paintSheet(); };
     });
   }
   function paintSheet(){
-    document.getElementById('wVal').textContent = fmt(edit.w);
+    document.getElementById('wVal').textContent = fmt(edit.add);
     document.getElementById('rVal').textContent = edit.r;
+    var sum = document.getElementById('wSum');
+    if (edit.base){
+      sum.style.display = '';
+      sum.innerHTML = 'снаряд ' + fmt(edit.base) + ' кг · итого <b>' + fmt(round2(edit.add + edit.base)) + ' кг</b>';
+    } else { sum.style.display = 'none'; }
   }
   function closeSheet(){ sheet.classList.remove('open'); edit = null; }
   Array.prototype.forEach.call(sheet.querySelectorAll('[data-close]'), function(el){ el.onclick = closeSheet; });
@@ -570,7 +594,7 @@
     el.onclick = function(){
       if (!edit) return;
       var dir = +el.getAttribute('data-dir');
-      if (el.getAttribute('data-step') === 'w') edit.w = Math.max(0, round2(edit.w + dir * WSTEP));
+      if (el.getAttribute('data-step') === 'w') edit.add = Math.max(0, round2(edit.add + dir * WSTEP));
       else edit.r = Math.max(0, edit.r + dir);
       renderQuick(); paintSheet();
     };
@@ -579,12 +603,12 @@
     if (!edit) return;
     var last = lastSets(edit.exId), l = last && last[edit.idx] ? last[edit.idx] : null;
     if (!l) return;
-    edit.w = l.w; edit.r = l.r; renderQuick(); paintSheet();
+    edit.add = Math.max(0, round2(l.w - edit.base)); edit.r = l.r; renderQuick(); paintSheet();
   };
   document.getElementById('okSet').onclick = function(){
     if (!edit) return;
     var exId = edit.exId, i = edit.idx;
-    cur.sets[exId][i] = {w: edit.w, r: edit.r, done: true};
+    cur.sets[exId][i] = {w: round2(edit.add + edit.base), r: edit.r, done: true};
     saveCur();
     closeSheet(); renderWorkout();
     if (i + 1 < cur.sets[exId].length) setTimeout(function(){ openSheet(exId, i + 1); }, 70);
@@ -636,16 +660,18 @@
       filled + ' из ' + total + ' подходов</div></div>' +
       '<div class="ex"><div class="exhead" style="margin-bottom:2px"><span class="exname">' +
       'Цель на следующую</span></div>' + rows + '</div>' +
-      '<div class="note" id="note" style="display:none"></div>';
+      '<div class="note" id="note" style="display:none"></div>' +
+      '<div class="diag">' + tgDiag() + '</div>';
     bar.className = 'barbtn row';
     bar.innerHTML = '<button class="primary" id="sheetBtn">В таблицу</button>' +
       '<button class="ghost" id="homeBtn">На главную</button>';
-    document.getElementById('sheetBtn').onclick = function(){
-      if (!canSend()){
-        flash('Открой дневник кнопкой «Открыть дневник» в чате бота — тогда тренировка уйдёт в таблицу.');
-        return;
-      }
-      sendToSheet();
+    var sb = document.getElementById('sheetBtn');
+    sb.onclick = function(){
+      var err = sendToSheet();
+      var n = document.getElementById('note');
+      n.style.display = '';
+      if (err){ n.style.color = '#FF6B6B'; n.textContent = 'Не ушло: ' + err; }
+      else { n.style.color = 'var(--lime)'; n.textContent = 'Отправил в таблицу — бот ответит в чате.'; sb.textContent = 'Отправлено ✓'; }
     };
     document.getElementById('homeBtn').onclick = function(){ cur = null; saveCur(); renderHome(); };
   }
