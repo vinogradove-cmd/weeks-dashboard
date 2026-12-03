@@ -451,6 +451,7 @@
       bar.innerHTML = '<button class="primary" id="otherBtn">Выбрать тренировку</button>';
     }
     html += '<button class="ghost" id="histBtn2">История тренировок</button>';
+    html += '<div class="diag">' + tgDiag() + '</div>';
     var pend = (db.sessions || []).filter(function(x){ return x.synced === false; });
     if (pend.length){
       html = '<div class="ex" id="pendBox"><div class="exhead" style="margin-bottom:6px">' +
