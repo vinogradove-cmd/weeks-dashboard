@@ -451,6 +451,14 @@
       bar.innerHTML = '<button class="primary" id="otherBtn">Выбрать тренировку</button>';
     }
     html += '<button class="ghost" id="histBtn2">История тренировок</button>';
+    var pend = (db.sessions || []).filter(function(x){ return x.synced === false; });
+    if (pend.length){
+      html = '<div class="ex" id="pendBox"><div class="exhead" style="margin-bottom:6px">' +
+        '<span class="exname">Не ушло в таблицу: ' + pend.length + '</span></div>' +
+        '<div class="note" id="note" style="display:none"></div>' +
+        '<button class="primary" id="pendBtn">Отправить в таблицу</button>' +
+        '<div class="diag">' + tgDiag() + '</div></div>' + html;
+    }
     app.innerHTML = html;
 
     var sb = document.getElementById('startBtn');
@@ -460,6 +468,14 @@
     };
     var rb = document.getElementById('resumeBtn');
     if (rb) rb.onclick = function(){ renderWorkout(); };
+    var pb = document.getElementById('pendBtn');
+    if (pb) pb.onclick = function(){
+      var err = sendToSheet();
+      var n = document.getElementById('note');
+      n.style.display = '';
+      if (err){ n.style.color = '#FF6B6B'; n.textContent = 'Не ушло: ' + err; }
+      else { n.style.color = 'var(--lime)'; n.textContent = 'Отправил — бот ответит в чате.'; }
+    };
     var sw = document.getElementById('protoSw');
     if (sw) Array.prototype.forEach.call(sw.querySelectorAll('[data-p]'), function(b){
       b.onclick = function(){ db.protocol = b.getAttribute('data-p'); save(); renderHome(); };
