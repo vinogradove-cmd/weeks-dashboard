@@ -321,24 +321,36 @@
 
   var cur = null;
 
+  function sessionPayload(s){
+    var prog = (PROGRAMS[s.protocol || 'p1'] || PROGRAMS.p1);
+    var day = prog.days[s.type] || {ex: [], name: 'Тренировка'};
+    var names = {};
+    (day.ex || []).forEach(function(e){ names[e.id] = e.name; });
+    var sets = [];
+    Object.keys(s.sets || {}).forEach(function(exId){
+      (s.sets[exId] || []).forEach(function(x, i){
+        sets.push({ex: names[exId] || exId, idx: i + 1, w: x.w, r: x.r});
+      });
+    });
+    return {date: s.date, time: s.time || '', protocol: prog.label, day: day.name, sets: sets};
+  }
+
   function buildPayload(){
     var out = [];
-    db.sessions.forEach(function(s){
-      if (s.synced !== false) return;
-      var prog = (PROGRAMS[s.protocol || 'p1'] || PROGRAMS.p1);
-      var day = prog.days[s.type] || {ex: [], name: 'Тренировка'};
-      var names = {};
-      (day.ex || []).forEach(function(e){ names[e.id] = e.name; });
-      var sets = [];
-      Object.keys(s.sets || {}).forEach(function(exId){
-        (s.sets[exId] || []).forEach(function(x, i){
-          sets.push({ex: names[exId] || exId, idx: i + 1, w: x.w, r: x.r});
-        });
-      });
-      out.push({date: s.date, time: s.time || '', protocol: prog.label,
-                day: day.name, sets: sets});
-    });
+    db.sessions.forEach(function(s){ if (s.synced !== false) return; out.push(sessionPayload(s)); });
     return {sessions: out};
+  }
+
+  // отправить конкретную тренировку (из истории), даже если она была помечена отправленной
+  function sendSession(s){
+    var w = window.Telegram && window.Telegram.WebApp;
+    if (!w) return 'Telegram-скрипт не загрузился';
+    if (typeof w.sendData !== 'function') return 'нет sendData (' + tgDiag() + ')';
+    if (!w.initData) return 'не из Telegram: ' + tgDiag();
+    try { w.sendData(JSON.stringify({sessions: [sessionPayload(s)]})); }
+    catch(e){ return 'ошибка sendData: ' + ((e && e.message) || e) + ' (' + tgDiag() + ')'; }
+    s.synced = true; save();
+    return '';
   }
 
   function flash(text){
@@ -483,7 +495,7 @@
     });
     var ob = document.getElementById('otherBtn');
     if (ob) ob.onclick = renderPicker;
-    document.getElementById('histBtn2').onclick = renderHistory;
+    document.getElementById('histBtn2').onclick = function(){ histSel = null; renderHistory(); };
   }
 
   function renderPicker(){
@@ -693,22 +705,60 @@
     document.getElementById('homeBtn').onclick = function(){ cur = null; saveCur(); renderHome(); };
   }
 
+  var histSel = null;
+
   function renderHistory(){
+    var sel = histSel;
     bar.className = 'barbtn';
     setHeader('История', db.sessions.length + ' тренировок', '', null, 0);
     if (!db.sessions.length){
       app.innerHTML = '<div class="empty">Пока пусто — запиши первую.</div>';
-    } else {
-      app.innerHTML = '<div class="ex">' + db.sessions.slice().reverse().map(function(s){
-        var prog = (PROGRAMS[s.protocol || 'p1'] || PROGRAMS.p1).days[s.type] || {name:'Тренировка', day:'—'};
-        return '<div class="hist"><div><div>' + prog.day + ' · ' + prog.name + '</div>' +
-          '<div class="d">' + s.date.split('-').reverse().join('.') +
-            ((s.protocol || 'p1') === 'p1' ? ' · нед. ' + s.week : '') + '</div></div>' +
-          '<div class="v">' + (s.volume || 0).toLocaleString('ru-RU') + ' кг</div></div>';
-      }).join('') + '</div>';
+      bar.innerHTML = '<button class="ghost" id="backBtn">Назад</button>';
+      document.getElementById('backBtn').onclick = function(){ histSel = null; renderHome(); };
+      return;
     }
-    bar.innerHTML = '<button class="ghost" id="backBtn" style="margin-top:0">Назад</button>';
-    document.getElementById('backBtn').onclick = renderHome;
+    var list = db.sessions.map(function(s, i){
+      var prog = (PROGRAMS[s.protocol || 'p1'] || PROGRAMS.p1).days[s.type] || {name:'Тренировка', day:'—'};
+      return '<div class="hist" data-i="' + i + '"' + (sel === i ? ' style="opacity:1"' : '') + '>' +
+        '<div><div>' + prog.day + ' · ' + prog.name + '</div>' +
+        '<div class="d">' + s.date.split('-').reverse().join('.') +
+          ((s.protocol || 'p1') === 'p1' ? ' · нед. ' + s.week : '') +
+          (s.synced === false ? ' · не отправлено' : '') + '</div></div>' +
+        '<div class="v">' + (s.volume || 0).toLocaleString('ru-RU') + ' кг</div></div>';
+    }).join('');
+    var extra = '';
+    if (sel != null && db.sessions[sel]){
+      var p2 = sessionPayload(db.sessions[sel]);
+      extra = '<div class="ex"><div class="exhead" style="margin-bottom:6px">' +
+        '<span class="exname">' + p2.day + ' · ' + p2.date.split('-').reverse().join('.') + '</span>' +
+        '<span class="extarget">' + (db.sessions[sel].volume || 0).toLocaleString('ru-RU') + ' кг</span></div>' +
+        p2.sets.map(function(x){
+          return '<div class="trow"><span class="t">' + x.ex + ' · подход ' + x.idx + '</span>' +
+            '<span class="n">' + fmt(x.w) + ' × ' + x.r + '</span></div>';
+        }).join('') +
+        '<div class="note" id="note" style="display:none"></div>' +
+        '<div class="diag">' + tgDiag() + '</div></div>';
+    }
+    app.innerHTML = '<div class="ex">' + list + '</div>' + extra;
+    Array.prototype.forEach.call(app.querySelectorAll('.hist'), function(el){
+      el.onclick = function(){ histSel = +el.getAttribute('data-i'); renderHistory(); };
+    });
+    if (sel != null && db.sessions[sel]){
+      bar.className = 'barbtn row';
+      bar.innerHTML = '<button class="primary" id="sendOne">В таблицу</button>' +
+        '<button class="ghost" id="backBtn">Назад</button>';
+      document.getElementById('backBtn').onclick = function(){ histSel = null; renderHistory(); };
+      document.getElementById('sendOne').onclick = function(){
+        var err = sendSession(db.sessions[sel]);
+        var n = document.getElementById('note');
+        n.style.display = '';
+        if (err){ n.style.color = '#FF6B6B'; n.textContent = 'Не ушло: ' + err; }
+        else { n.style.color = 'var(--lime)'; n.textContent = 'Отправил — бот ответит в чате.'; }
+      };
+    } else {
+      bar.innerHTML = '<button class="ghost" id="backBtn">Назад</button>';
+      document.getElementById('backBtn').onclick = function(){ histSel = null; renderHome(); };
+    }
   }
 
   weekPill.onclick = function(){
@@ -717,7 +767,7 @@
     save();
     if (cur){ cur.week = db.week; renderWorkout(); } else renderHome();
   };
-  document.getElementById('histBtn').onclick = renderHistory;
+  document.getElementById('histBtn').onclick = function(){ histSel = null; renderHistory(); };
 
   cur = loadCur();
   if (cur && countDone(cur) > 0) renderWorkout();
