@@ -346,7 +346,6 @@
     var w = window.Telegram && window.Telegram.WebApp;
     if (!w) return 'Telegram-скрипт не загрузился';
     if (typeof w.sendData !== 'function') return 'нет sendData (' + tgDiag() + ')';
-    if (!w.initData) return 'не из Telegram: ' + tgDiag();
     try { w.sendData(JSON.stringify({sessions: [sessionPayload(s)]})); }
     catch(e){ return 'ошибка sendData: ' + ((e && e.message) || e) + ' (' + tgDiag() + ')'; }
     s.synced = true; save();
@@ -364,13 +363,17 @@
   function tgDiag(){
     var w = window.Telegram && window.Telegram.WebApp;
     if (!w) return 'Telegram-скрипт не загрузился';
-    if (!w.initData) return 'открыто вне Telegram (' + (w.platform || '—') + ')';
-    return (w.platform || '—') + ', initData ' + w.initData.length + ' симв.';
+    var u = (w.initDataUnsafe && w.initDataUnsafe.user) || null;
+    var bits = [w.platform || '?'];
+    bits.push('v' + (w.version || '?'));
+    bits.push('initData ' + ((w.initData || '').length) + ' симв.');
+    bits.push(u ? ('user ' + u.id) : 'user нет');
+    return 'Telegram: ' + bits.join(' · ');
   }
 
   function canSend(){
     var w = window.Telegram && window.Telegram.WebApp;
-    return !!(w && typeof w.sendData === 'function' && w.initData);
+    return !!(w && typeof w.sendData === 'function');
   }
 
   // 'пусто' — ушло успешно, иначе текст причины
@@ -378,7 +381,6 @@
     var w = window.Telegram && window.Telegram.WebApp;
     if (!w) return 'Telegram-скрипт не загрузился';
     if (typeof w.sendData !== 'function') return 'нет sendData (' + tgDiag() + ')';
-    if (!w.initData) return 'не из Telegram: ' + tgDiag();
     var payload = buildPayload();
     if (!payload.sessions.length) return 'нечего отправлять';
     try { w.sendData(JSON.stringify(payload)); }
@@ -487,7 +489,7 @@
       var n = document.getElementById('note');
       n.style.display = '';
       if (err){ n.style.color = '#FF6B6B'; n.textContent = 'Не ушло: ' + err; }
-      else { n.style.color = 'var(--lime)'; n.textContent = 'Отправил — бот ответит в чате.'; }
+      else { n.style.color = 'var(--lime)'; n.textContent = 'Отправил. Если окно не закрылось — не дошло, скажи мне.'; }
     };
     var sw = document.getElementById('protoSw');
     if (sw) Array.prototype.forEach.call(sw.querySelectorAll('[data-p]'), function(b){
@@ -710,7 +712,9 @@
   function renderHistory(){
     var sel = histSel;
     bar.className = 'barbtn';
-    setHeader('История', db.sessions.length + ' тренировок', '', null, 0);
+    var nn = db.sessions.length;
+    setHeader('История', nn + ' ' + (nn % 10 === 1 && nn % 100 !== 11 ? 'тренировка'
+      : (nn % 10 >= 2 && nn % 10 <= 4 && (nn % 100 < 12 || nn % 100 > 14) ? 'тренировки' : 'тренировок')), '', null, 0);
     if (!db.sessions.length){
       app.innerHTML = '<div class="empty">Пока пусто — запиши первую.</div>';
       bar.innerHTML = '<button class="ghost" id="backBtn">Назад</button>';
@@ -753,7 +757,7 @@
         var n = document.getElementById('note');
         n.style.display = '';
         if (err){ n.style.color = '#FF6B6B'; n.textContent = 'Не ушло: ' + err; }
-        else { n.style.color = 'var(--lime)'; n.textContent = 'Отправил — бот ответит в чате.'; }
+        else { n.style.color = 'var(--lime)'; n.textContent = 'Отправил. Если окно не закрылось — не дошло, скажи мне.'; }
       };
     } else {
       bar.innerHTML = '<button class="ghost" id="backBtn">Назад</button>';
