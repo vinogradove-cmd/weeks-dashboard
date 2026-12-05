@@ -132,6 +132,9 @@
   .hist:last-child{border:0}
   .hist .d{color:var(--ink3);font-size:12px;margin-top:2px}
   .hist .v{font-weight:700;font-variant-numeric:tabular-nums;color:var(--lime)}
+  .row2 .danger{background:rgba(255,107,107,.12);color:#FFB4B4;border:1px solid rgba(255,107,107,.35);
+    font-size:14px;font-weight:600;padding:14px 18px}
+  .row2 .danger[data-armed="1"]{background:rgba(255,107,107,.3);color:#FFF}
 </style>
 </head>
 <body>
@@ -493,8 +496,16 @@
     if (pend.length){
       html = '<div class="ex" id="pendBox"><div class="exhead" style="margin-bottom:6px">' +
         '<span class="exname">Не ушло в таблицу: ' + pend.length + '</span></div>' +
+        pend.map(function(s){
+          var pr = (PROGRAMS[s.protocol || 'p1'] || PROGRAMS.p1).days[s.type] || {name:'Тренировка'};
+          return '<div class="trow"><span class="t">' + pr.name + ' · ' +
+            s.date.split('-').reverse().join('.') + (s.time ? ' ' + s.time : '') + '</span>' +
+            '<span class="n">' + (s.volume || 0).toLocaleString('ru-RU') + ' кг</span></div>';
+        }).join('') +
         '<div class="note" id="note" style="display:none"></div>' +
-        '<button class="primary" id="pendBtn">Отправить в таблицу</button>' +
+        '<div class="row2" style="margin-top:12px">' +
+        '<button class="ok" id="pendBtn">Отправить в таблицу</button>' +
+        '<button class="again danger" id="pendDel">Удалить</button></div>' +
         '<div class="diag">' + tgDiag() + '</div></div>' + html;
     }
     app.innerHTML = html;
@@ -513,6 +524,13 @@
       n.style.display = '';
       if (err){ n.style.color = '#FF6B6B'; n.textContent = 'Не ушло: ' + err; }
       else { n.style.color = 'var(--lime)'; n.textContent = 'Отправил. Если окно не закрылось — не дошло, скажи мне.'; }
+    };
+    var pd = document.getElementById('pendDel');
+    if (pd) pd.onclick = function(){
+      confirmThen(pd, 'Удалить неотправленную тренировку из дневника?', function(){
+        db.sessions = (db.sessions || []).filter(function(x){ return x.synced !== false; });
+        save(); renderHome();
+      });
     };
     var sw = document.getElementById('protoSw');
     if (sw) Array.prototype.forEach.call(sw.querySelectorAll('[data-p]'), function(b){
@@ -823,6 +841,42 @@
 
   var histSel = null;
 
+  // подтверждение удаления: нативный диалог Telegram, иначе — второй тап по кнопке
+  function confirmThen(btn, text, fn){
+    if (TG && typeof TG.showConfirm === 'function'){
+      try { TG.showConfirm(text, function(ok){ if (ok) fn(); }); return; } catch(e){}
+    }
+    if (btn.getAttribute('data-armed') === '1'){ btn.removeAttribute('data-armed'); fn(); return; }
+    btn.setAttribute('data-armed', '1');
+    btn.textContent = 'Точно удалить?';
+    setTimeout(function(){
+      if (!btn || !document.body.contains(btn)) return;
+      if (btn.getAttribute('data-armed') === '1'){
+        btn.removeAttribute('data-armed');
+        btn.textContent = btn.getAttribute('data-label') || 'Удалить';
+      }
+    }, 4000);
+  }
+
+  // удалить запись из дневника; если она уже ушла в таблицу — попросить бота убрать строки
+  function removeSession(i){
+    var s = db.sessions[i];
+    if (!s) return;
+    var sent = s.synced !== false;
+    db.sessions.splice(i, 1);
+    save();
+    histSel = null;
+    if (sent) requestSheetDelete(s);
+    renderHistory();
+  }
+
+  function requestSheetDelete(s){
+    var w = (window.Telegram && window.Telegram.WebApp) || null;
+    if (!w || typeof w.sendData !== 'function') return false;
+    try { w.sendData(JSON.stringify({delete: [{date: s.date, time: s.time || ''}]})); return true; }
+    catch(e){ return false; }
+  }
+
   function renderHistory(){
     var sel = histSel;
     bar.className = 'barbtn';
@@ -854,6 +908,8 @@
           return '<div class="trow"><span class="t">' + x.ex + ' · подход ' + x.idx + '</span>' +
             '<span class="n">' + (x.w ? (fmt(x.w) + ' × ' + x.r) : (x.r + ' повт')) + '</span></div>';
         }).join('') +
+        '<div class="row2" style="margin-top:12px">' +
+        '<button class="again danger" id="delOne" data-label="Удалить запись">Удалить запись</button></div>' +
         '<div class="note" id="note" style="display:none"></div>' +
         '<div class="diag">' + tgDiag() + '</div></div>';
     }
@@ -866,6 +922,14 @@
       bar.innerHTML = '<button class="primary" id="sendOne">В таблицу</button>' +
         '<button class="ghost" id="backBtn">Назад</button>';
       document.getElementById('backBtn').onclick = function(){ histSel = null; renderHistory(); };
+      var de = document.getElementById('delOne');
+      if (de) de.onclick = function(){
+        var s0 = db.sessions[sel];
+        var txt = (s0.synced === false)
+          ? 'Удалить запись из дневника?'
+          : 'Удалить запись из дневника и убрать её строки из таблицы?';
+        confirmThen(de, txt, function(){ removeSession(sel); });
+      };
       document.getElementById('sendOne').onclick = function(){
         var err = sendSession(db.sessions[sel]);
         var n = document.getElementById('note');
