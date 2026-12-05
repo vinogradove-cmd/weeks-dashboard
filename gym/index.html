@@ -111,6 +111,11 @@
   .row2 button{flex:1;border-radius:14px;font-size:16px;font-weight:700;padding:16px;border:0}
   .row2 .ok{background:var(--lime);color:var(--lime-ink);flex:2}
   .row2 .again{background:var(--card2);color:var(--ink2);font-weight:600;font-size:14px}
+  .timer{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);
+    border-radius:var(--r);padding:12px 16px;margin-bottom:10px;font-variant-numeric:tabular-nums}
+  .timer .clk{font-size:20px;font-weight:700;color:var(--lime);letter-spacing:-.4px}
+  .timer .lbl{font-size:12px;color:var(--ink3);text-transform:uppercase;letter-spacing:1px}
+  .timer .since{margin-left:auto;font-size:12px;color:var(--ink3)}
   .bigmetric{background:var(--card);border-radius:var(--r);border:1px solid var(--line);
     padding:18px;margin-bottom:10px}
   .bigmetric .k{font-size:12px;color:var(--ink3);text-transform:uppercase;letter-spacing:1px}
@@ -427,8 +432,39 @@
     return '';
   }
 
+  var tickId = null;
+  function stopTick(){ if (tickId){ clearInterval(tickId); tickId = null; } }
+  function clockStr(ms){
+    var t = Math.max(0, Math.floor(ms / 1000));
+    var h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
+    return (h ? h + ':' + pad(m) : m) + ':' + pad(s);
+  }
+  function sinceStr(ts){
+    var d = new Date(ts);
+    return 'с ' + pad(d.getHours()) + ':' + pad(d.getMinutes());
+  }
+  function durText(min){
+    if (min == null) return '';
+    if (min < 60) return min + ' мин';
+    var h = Math.floor(min / 60), m = min % 60;
+    return h + ' ч' + (m ? ' ' + m + ' мин' : '');
+  }
+  function startTick(){
+    stopTick();
+    var el = document.getElementById('tmr');
+    if (!el) return;
+    function paint(){
+      var e2 = document.getElementById('tmr');
+      if (!e2) { stopTick(); return; }
+      e2.textContent = clockStr(Date.now() - (cur.started || Date.now()));
+    }
+    paint();
+    tickId = setInterval(paint, 1000);
+  }
+
   function startSession(day){
-    cur = {type: day, protocol: db.protocol || 'p1', date: ymd(new Date()), week: periodWeek(), sets:{}};
+    cur = {type: day, protocol: db.protocol || 'p1', date: ymd(new Date()), week: periodWeek(),
+      started: Date.now(), sets:{}};
     DAYS()[day].ex.forEach(function(ex){
       var t = nextTarget(ex.id) || lastSets(ex.id);
       var ws = t ? (t.weights ? t.weights : t.map(function(x){ return x && x.w; })) : [];
@@ -462,6 +498,7 @@
   }
 
   function renderHome(){
+    stopTick();
     bar.className = 'barbtn';
     var today = new Date(), d = today.getDay();
     var days = DAYS(), single = P().singleDay;
@@ -557,6 +594,7 @@
   }
 
   function renderPicker(){
+    stopTick();
     bar.className = 'barbtn';
     var days = DAYS();
     setHeader('Выбор', 'какая тренировка сегодня', '', null, 0);
@@ -617,13 +655,18 @@
   }
 
   function renderWorkout(){
+    stopTick();
+    if (!cur.started){ cur.started = Date.now(); saveCur(); }
     var day = cur.type, prog = DAYS()[day];
     setHeader(prog.name, prog.day + ' · ' + SETS + '×' + repsForWeek(cur.week),
       prog.chip || DOW[day], cur.week, workoutProgress());
 
-    app.innerHTML = prog.ex.map(function(ex, i){
-      var sets = cur.sets[ex.id];
-      var full = sets.every(isDone);
+    app.innerHTML = '<div class="timer"><span class="clk" id="tmr">0:00</span>' +
+      '<span class="lbl">в зале</span>' +
+      '<span class="since">' + sinceStr(cur.started) + '</span></div>' +
+      prog.ex.map(function(ex, i){
+      var sets = cur.sets[ex.id] || (cur.sets[ex.id] = []);
+      var full = sets.length && sets.every(isDone);
       return '<div class="ex' + (full ? ' done' : '') + '" data-card="' + ex.id + '">' +
         '<div class="exhead"><span class="num">' + (i+1) + '</span>' +
         '<span class="exname">' + mIcon(ex.m) + ex.name + '</span>' +
@@ -638,6 +681,7 @@
     document.getElementById('finBtn').onclick = finish;
     document.getElementById('homeBtn').onclick = function(){ cur = null; saveCur(); renderHome(); };
     bindSets();
+    startTick();
   }
 
   var sheet = document.getElementById('sheet'), edit = null;
@@ -771,11 +815,12 @@
       if (filledSets.length) saved[k] = filledSets;
     });
     var now = new Date();
+    var minutes = Math.max(1, Math.round((now.getTime() - (cur.started || now.getTime())) / 60000));
     db.sessions.push({date: cur.date, type: cur.type, protocol: cur.protocol, week: cur.week,
-      time: pad(now.getHours()) + ':' + pad(now.getMinutes()),
+      time: pad(now.getHours()) + ':' + pad(now.getMinutes()), dur: minutes,
       sets: saved, volume: Math.round(volume), saved: true, synced: false});
     save();
-    renderSummary(volume, filled, total);
+    renderSummary(volume, filled, total, minutes);
   }
 
   function prevSessionOf(type, protocol, uptoIdx){
@@ -789,7 +834,8 @@
     return null;
   }
 
-  function renderSummary(volume, filled, total){
+  function renderSummary(volume, filled, total, minutes){
+    stopTick();
     bar.className = 'barbtn';
     var prog = DAYS()[cur.type];
     setHeader('Готово', prog.name + ' · ' + cur.date.split('-').reverse().join('.'), prog.day, null, 100);
@@ -834,7 +880,8 @@
     app.innerHTML = '<div class="bigmetric"><div class="k">Объём за тренировку</div>' +
       '<div class="v">' + volume.toLocaleString('ru-RU') + ' <span>кг</span></div>' +
       '<div class="k" style="margin-top:6px;text-transform:none;letter-spacing:0;font-size:13px">' +
-      filled + ' из ' + total + ' подходов</div></div>' +
+      filled + ' из ' + total + ' подходов' +
+      (minutes != null ? ' · ⏱ ' + durText(minutes) + ' в зале' : '') + '</div></div>' +
       head +
       '<div class="ex"><div class="exhead" style="margin-bottom:2px"><span class="exname">' +
       'По упражнениям · сейчас и к прошлой</span></div>' + rows + '</div>' +
@@ -905,6 +952,7 @@
   }
 
   function renderHistory(){
+    stopTick();
     var sel = histSel;
     bar.className = 'barbtn';
     var nn = db.sessions.length;
@@ -936,6 +984,7 @@
         '<div class="d">' + s.date.split('-').reverse().join('.') +
           (s.time ? ' в ' + s.time : '') +
           ((s.protocol || 'p1') === 'p1' ? ' · нед. ' + s.week : '') +
+          (s.dur ? ' · ⏱ ' + durText(s.dur) : '') +
           cloudMark(s) + '</div></div>' +
         '<div class="v">' + (s.volume || 0).toLocaleString('ru-RU') + ' кг</div>' +
         '<button class="delx" data-del="' + i + '" data-label="✕" title="Удалить">✕</button></div>' +
