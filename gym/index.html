@@ -132,6 +132,16 @@
   .hist:last-child{border:0}
   .hist .d{color:var(--ink3);font-size:12px;margin-top:2px}
   .hist .v{font-weight:700;font-variant-numeric:tabular-nums;color:var(--lime)}
+  .hit{border-bottom:1px solid var(--line)}
+  .hit:last-child{border-bottom:0}
+  .hit>.hist{border-bottom:0}
+  .hit.open{background:rgba(255,255,255,.02);border-radius:12px}
+  .hbody{border-top:1px solid var(--line);padding:8px 0 4px;margin-top:2px}
+  .delx{width:28px;height:28px;flex:0 0 28px;border-radius:50%;background:rgba(255,107,107,.1);
+    border:1px solid rgba(255,107,107,.3);color:#FFB4B4;font-size:12px;line-height:1;padding:0;
+    display:flex;align-items:center;justify-content:center;margin-left:8px}
+  .delx[data-armed="1"]{background:rgba(255,107,107,.35);color:#FFF;font-size:10px;width:auto;
+    flex:0 0 auto;border-radius:999px;padding:0 8px}
   .row2 .danger{background:rgba(255,107,107,.12);color:#FFB4B4;border:1px solid rgba(255,107,107,.35);
     font-size:14px;font-weight:600;padding:14px 18px}
   .row2 .danger[data-armed="1"]{background:rgba(255,107,107,.3);color:#FFF}
@@ -848,7 +858,7 @@
     }
     if (btn.getAttribute('data-armed') === '1'){ btn.removeAttribute('data-armed'); fn(); return; }
     btn.setAttribute('data-armed', '1');
-    btn.textContent = 'Точно удалить?';
+    btn.textContent = (btn.getAttribute('data-label') === '✕') ? 'Точно?' : 'Точно удалить?';
     setTimeout(function(){
       if (!btn || !document.body.contains(btn)) return;
       if (btn.getAttribute('data-armed') === '1'){
@@ -891,56 +901,60 @@
     }
     var list = db.sessions.map(function(s, i){
       var prog = (PROGRAMS[s.protocol || 'p1'] || PROGRAMS.p1).days[s.type] || {name:'Тренировка', day:'—'};
-      return '<div class="hist" data-i="' + i + '"' + (sel === i ? ' style="opacity:1"' : '') + '>' +
-        '<div><div>' + prog.day + ' · ' + prog.name + '</div>' +
-        '<div class="d">' + s.date.split('-').reverse().join('.') +
-          ((s.protocol || 'p1') === 'p1' ? ' · нед. ' + s.week : '') +
-          (s.synced === false ? ' · не отправлено' : '') + '</div></div>' +
-        '<div class="v">' + (s.volume || 0).toLocaleString('ru-RU') + ' кг</div></div>';
-    }).join('');
-    var extra = '';
-    if (sel != null && db.sessions[sel]){
-      var p2 = sessionPayload(db.sessions[sel]);
-      extra = '<div class="ex"><div class="exhead" style="margin-bottom:6px">' +
-        '<span class="exname">' + p2.day + ' · ' + p2.date.split('-').reverse().join('.') + '</span>' +
-        '<span class="extarget">' + (db.sessions[sel].volume || 0).toLocaleString('ru-RU') + ' кг</span></div>' +
-        p2.sets.map(function(x){
+      var open = (sel === i);
+      var body = '';
+      if (open){
+        var p2 = sessionPayload(s);
+        body = '<div class="hbody">' + p2.sets.map(function(x){
           return '<div class="trow"><span class="t">' + x.ex + ' · подход ' + x.idx + '</span>' +
             '<span class="n">' + (x.w ? (fmt(x.w) + ' × ' + x.r) : (x.r + ' повт')) + '</span></div>';
         }).join('') +
-        '<div class="row2" style="margin-top:12px">' +
-        '<button class="again danger" id="delOne" data-label="Удалить запись">Удалить запись</button></div>' +
-        '<div class="note" id="note" style="display:none"></div>' +
-        '<div class="diag">' + tgDiag() + '</div></div>';
-    }
-    app.innerHTML = '<div class="ex">' + list + '</div>' + extra;
+          (s.synced === false ? '<div class="row2" style="margin-top:10px">' +
+            '<button class="ok" id="sendOne" data-i="' + i + '">Отправить в таблицу</button></div>' : '') +
+          '<div class="note" id="note" style="display:none"></div></div>';
+      }
+      return '<div class="hit' + (open ? ' open' : '') + '">' +
+        '<div class="hist" data-i="' + i + '">' +
+        '<div style="flex:1"><div>' + prog.day + ' · ' + prog.name + '</div>' +
+        '<div class="d">' + s.date.split('-').reverse().join('.') +
+          (s.time ? ' в ' + s.time : '') +
+          ((s.protocol || 'p1') === 'p1' ? ' · нед. ' + s.week : '') +
+          (s.synced === false ? ' · не отправлено' : '') + '</div></div>' +
+        '<div class="v">' + (s.volume || 0).toLocaleString('ru-RU') + ' кг</div>' +
+        '<button class="delx" data-del="' + i + '" data-label="✕" title="Удалить">✕</button></div>' +
+        body + '</div>';
+    }).join('');
+    app.innerHTML = '<div class="ex">' + list + '</div><div class="diag">' + tgDiag() + '</div>';
     Array.prototype.forEach.call(app.querySelectorAll('.hist'), function(el){
-      el.onclick = function(){ histSel = +el.getAttribute('data-i'); renderHistory(); };
+      el.onclick = function(){
+        var i = +el.getAttribute('data-i');
+        histSel = (histSel === i ? null : i);
+        renderHistory();
+      };
     });
-    if (sel != null && db.sessions[sel]){
-      bar.className = 'barbtn row';
-      bar.innerHTML = '<button class="primary" id="sendOne">В таблицу</button>' +
-        '<button class="ghost" id="backBtn">Назад</button>';
-      document.getElementById('backBtn').onclick = function(){ histSel = null; renderHistory(); };
-      var de = document.getElementById('delOne');
-      if (de) de.onclick = function(){
-        var s0 = db.sessions[sel];
+    Array.prototype.forEach.call(app.querySelectorAll('.delx'), function(el){
+      el.onclick = function(ev){
+        ev.stopPropagation();
+        var i = +el.getAttribute('data-del'), s0 = db.sessions[i];
+        if (!s0) return;
         var txt = (s0.synced === false)
           ? 'Удалить запись из дневника?'
           : 'Удалить запись из дневника и убрать её строки из таблицы?';
-        confirmThen(de, txt, function(){ removeSession(sel); });
+        confirmThen(el, txt, function(){ removeSession(i); });
       };
-      document.getElementById('sendOne').onclick = function(){
-        var err = sendSession(db.sessions[sel]);
-        var n = document.getElementById('note');
-        n.style.display = '';
-        if (err){ n.style.color = '#FF6B6B'; n.textContent = 'Не ушло: ' + err; }
-        else { n.style.color = 'var(--lime)'; n.textContent = 'Отправил. Если окно не закрылось — не дошло, скажи мне.'; }
-      };
-    } else {
-      bar.innerHTML = '<button class="ghost" id="backBtn">Назад</button>';
-      document.getElementById('backBtn').onclick = function(){ histSel = null; renderHome(); };
-    }
+    });
+    var so = document.getElementById('sendOne');
+    if (so) so.onclick = function(ev){
+      ev.stopPropagation();
+      var i = +so.getAttribute('data-i');
+      var err = sendSession(db.sessions[i]);
+      var n = document.getElementById('note');
+      n.style.display = '';
+      if (err){ n.style.color = '#FF6B6B'; n.textContent = 'Не ушло: ' + err; }
+      else { n.style.color = 'var(--lime)'; n.textContent = 'Отправил. Если окно не закрылось — не дошло, скажи мне.'; }
+    };
+    bar.innerHTML = '<button class="ghost" id="backBtn">Назад</button>';
+    document.getElementById('backBtn').onclick = function(){ histSel = null; renderHome(); };
   }
 
   weekPill.onclick = function(){
