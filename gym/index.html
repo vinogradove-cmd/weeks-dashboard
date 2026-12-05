@@ -111,6 +111,27 @@
   .row2 button{flex:1;border-radius:14px;font-size:16px;font-weight:700;padding:16px;border:0}
   .row2 .ok{background:var(--lime);color:var(--lime-ink);flex:2}
   .row2 .again{background:var(--card2);color:var(--ink2);font-weight:600;font-size:14px}
+  .hcard{background:var(--card);border:1px solid var(--line);border-radius:var(--r);
+    padding:12px 12px 10px;margin-bottom:10px}
+  .wstrip{display:flex;gap:2px}
+  .wd{flex:1;min-width:0;background:none;border:0;padding:2px 0 0;display:flex;flex-direction:column;
+    align-items:center;gap:4px;cursor:pointer;color:inherit}
+  .wd .lbl{font-size:10px;letter-spacing:.4px;text-transform:uppercase;color:var(--ink3)}
+  .wd .num{width:28px;height:28px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+    font-size:13px;font-weight:600;border:1px solid var(--line);color:var(--ink2);
+    font-variant-numeric:tabular-nums}
+  .wd .vol{font-size:9px;color:var(--ink3);font-variant-numeric:tabular-nums;line-height:1;height:9px}
+  .wd.done .num{background:var(--lime);border-color:var(--lime);color:#0E1113}
+  .wd.done .vol{color:var(--lime)}
+  .wd.today .num{box-shadow:0 0 0 2px rgba(198,255,60,.45)}
+  .wd.planned:not(.done) .num{border-style:dashed;color:var(--ink3)}
+  .mline{display:flex;align-items:baseline;gap:6px;margin-top:10px;padding-top:9px;
+    border-top:1px solid var(--line);font-size:13px;color:var(--ink2);flex-wrap:wrap}
+  .mline b{font-size:16px;color:var(--ink);font-weight:700;font-variant-numeric:tabular-nums}
+  .mline .up{color:var(--lime);font-weight:600}
+  .mline .down{color:#FFA8A8;font-weight:600}
+  .mline .sep{color:var(--ink3)}
+  .mline .cap{margin-left:auto;font-size:11px;color:var(--ink3)}
   .timer{display:flex;align-items:center;gap:10px;background:var(--card);border:1px solid var(--line);
     border-radius:var(--r);padding:12px 16px;margin-bottom:10px;font-variant-numeric:tabular-nums}
   .timer .clk{font-size:20px;font-weight:700;color:var(--lime);letter-spacing:-.4px}
@@ -497,6 +518,47 @@
     progBar.style.width = (progress || 0) + '%';
   }
 
+  function weekStrip(){
+    var today = new Date(), todayKey = ymd(today);
+    var dowMon = (today.getDay() + 6) % 7;
+    var base = new Date(today.getTime());
+    base.setDate(base.getDate() - dowMon);
+    var cells = [];
+    for (var i = 0; i < 7; i++){
+      var dt = new Date(base.getTime()); dt.setDate(base.getDate() + i);
+      var key = ymd(dt), dow = dt.getDay();
+      var mine = (db.sessions || []).filter(function(s){ return s.date === key; });
+      var vol = 0;
+      mine.forEach(function(s){ vol += (s.volume || 0); });
+      cells.push('<button class="wd' + (mine.length ? ' done' : '') +
+        (key === todayKey ? ' today' : '') + (DAYS()[dow] ? ' planned' : '') +
+        '" data-day="' + dow + '" data-key="' + key + '">' +
+        '<span class="lbl">' + DOW[dow] + '</span>' +
+        '<span class="num">' + dt.getDate() + '</span>' +
+        '<span class="vol">' + (vol ? (Math.round(vol / 100) / 10).toString().replace('.', ',') + 'т' : '') +
+        '</span></button>');
+    }
+    return '<div class="wstrip">' + cells.join('') + '</div>';
+  }
+
+  function lastMetrics(){
+    var ss = db.sessions || [];
+    if (!ss.length) return '<div class="mline"><span class="cap" style="margin:0">' +
+      'Пока ни одной тренировки — начни первую</span></div>';
+    var i = ss.length - 1, s = ss[i];
+    var prev = prevSessionOf(s.type, s.protocol || 'p1', i);
+    var pVol = prev ? (prev.volume || 0) : 0;
+    var pct = (prev && pVol) ? Math.round((s.volume - pVol) / pVol * 1000) / 10 : null;
+    var out = '<b>' + (s.volume || 0).toLocaleString('ru-RU') + ' кг</b>';
+    if (pct != null){
+      out += '<span class="sep">·</span><span class="' + (pct >= 0 ? 'up' : 'down') + '">' +
+        (pct >= 0 ? '+' : '−') + fmt(Math.abs(pct)) + '%</span>';
+    }
+    if (s.dur) out += '<span class="sep">·</span><span>⏱ ' + durText(s.dur) + '</span>';
+    out += '<span class="cap">' + s.date.split('-').reverse().slice(0, 2).join('.') + '</span>';
+    return '<div class="mline">' + out + '</div>';
+  }
+
   function renderHome(){
     stopTick();
     bar.className = 'barbtn';
@@ -504,8 +566,10 @@
     var days = DAYS(), single = P().singleDay;
     var prog = single ? days[single] : days[d];
     setHeader('Зал', DOW[d] + ', ' + today.getDate() + '.' + pad(today.getMonth()+1),
-      P().label ? P().label.toUpperCase() : '', null, 0);
-    var html = '<div class="quick" id="protoSw">' + Object.keys(PROGRAMS).map(function(k){
+      '', null, 0);
+    weekPill.textContent = SETS + '×' + repsForWeek(periodWeek());
+    var html = '<div class="hcard">' + weekStrip() + lastMetrics() + '</div>' +
+      '<div class="quick" id="protoSw">' + Object.keys(PROGRAMS).map(function(k){
       return '<button data-p="' + k + '"' + (k === (db.protocol || 'p1') ? ' class="sel"' : '') + '>' +
         PROGRAMS[k].label + '</button>';
     }).join('') + '</div>';
@@ -562,6 +626,18 @@
     }
     app.innerHTML = html;
 
+    Array.prototype.forEach.call(app.querySelectorAll('.wd'), function(el){
+      el.onclick = function(){
+        var key = el.getAttribute('data-key'), dow = +el.getAttribute('data-day');
+        var mine = (db.sessions || []);
+        for (var i = mine.length - 1; i >= 0; i--){
+          if (mine[i].date === key){ histSel = i; renderHistory(); return; }
+        }
+        if (cur && countDone(cur) > 0) { flash('Сначала заверши текущую тренировку'); return; }
+        if (DAYS()[dow]) startSession(dow);
+        else flash('В этот день отдых');
+      };
+    });
     var sb = document.getElementById('startBtn');
     if (sb) sb.onclick = function(){
       if (cur && cur.date === ymd(new Date())) renderWorkout();
