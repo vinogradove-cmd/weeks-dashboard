@@ -132,6 +132,11 @@
   .hist:last-child{border:0}
   .hist .d{color:var(--ink3);font-size:12px;margin-top:2px}
   .hist .v{font-weight:700;font-variant-numeric:tabular-nums;color:var(--lime)}
+  .cloud{display:inline-flex;align-items:center;gap:3px;margin-left:7px;vertical-align:-3px;
+    font-size:11px;font-weight:600}
+  .cloud svg{width:15px;height:15px}
+  .cloud.ok{color:var(--lime)}
+  .cloud.pend{color:#FFA8A8}
   .hit{border-bottom:1px solid var(--line)}
   .hit:last-child{border-bottom:0}
   .hit>.hist{border-bottom:0}
@@ -887,6 +892,18 @@
     catch(e){ return false; }
   }
 
+  var ICON_CLOUD = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"' +
+    ' stroke-linecap="round" stroke-linejoin="round">' +
+    '<path d="M17.5 19a4.5 4.5 0 0 0 .5-8.98A6 6 0 0 0 6.2 9.4 4.8 4.8 0 0 0 7 19h10.5Z"/></svg>';
+  function cloudMark(s){
+    if (s.synced === false){
+      return '<span class="cloud pend" title="В таблицу не записано">' + ICON_CLOUD.replace('/></svg>',
+        '/><path d="M4.5 19.5 19.5 4.5"/></svg>') + '</span>';
+    }
+    return '<span class="cloud ok" title="Записано в таблицу">' + ICON_CLOUD.replace('/></svg>',
+      '/><path d="m9.3 13.4 2.1 2.1 4-4.4"/></svg>') + '</span>';
+  }
+
   function renderHistory(){
     var sel = histSel;
     bar.className = 'barbtn';
@@ -919,7 +936,7 @@
         '<div class="d">' + s.date.split('-').reverse().join('.') +
           (s.time ? ' в ' + s.time : '') +
           ((s.protocol || 'p1') === 'p1' ? ' · нед. ' + s.week : '') +
-          (s.synced === false ? ' · не отправлено' : '') + '</div></div>' +
+          cloudMark(s) + '</div></div>' +
         '<div class="v">' + (s.volume || 0).toLocaleString('ru-RU') + ' кг</div>' +
         '<button class="delx" data-del="' + i + '" data-label="✕" title="Удалить">✕</button></div>' +
         body + '</div>';
