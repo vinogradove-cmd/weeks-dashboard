@@ -1231,11 +1231,14 @@
     if (pts.length){
       var maxTop = 0;
       pts.forEach(function(p){ if (p.top > maxTop) maxTop = p.top; });
+      var recDone = false;
       rows = '<div class="tabcard"><div class="th"><span class="c1">Дата</span>' +
         '<span class="c2">Вес</span><span class="c3">Повторы</span></div>' +
         pts.slice().reverse().map(function(p){
-          return '<div class="tr' + (p.top === maxTop && pts.length > 1 ? ' rec' : '') + '">' +
-            '<span class="c1">' + p.date.split('-').reverse().join('.') + '</span>' +
+          var isRec = false;
+          if (pts.length > 1 && p.top === maxTop && !recDone){ isRec = true; recDone = true; }
+          return '<div class="tr' + (isRec ? ' rec' : '') + '">' +
+            '<span class="c1">' + p.date.split('-').reverse().slice(0, 2).join('.') + '</span>' +
             '<span class="c2">' + (p.top ? fmt(p.top) + ' кг' : '—') + '</span>' +
             '<span class="c3">' + (p.best ? p.best : '—') + '</span></div>';
         }).join('') + '</div>';
