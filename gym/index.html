@@ -126,6 +126,18 @@
   .chartstat .k{font-size:10.5px;color:var(--ink3);text-transform:uppercase;letter-spacing:.6px}
   .chartstat .v{font-size:15px;font-weight:700;margin-top:2px}
   .chartstat .v.lime{color:var(--lime)}
+  .tabcard{background:var(--card);border-radius:var(--r);padding:6px 14px 8px;margin-bottom:10px}
+  .tabcard .th,.tabcard .tr{display:flex;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
+  .tabcard .tr:last-child{border-bottom:0}
+  .tabcard .th{border-bottom:1px solid var(--line)}
+  .tabcard .th span{font-size:10.5px;color:var(--ink3);text-transform:uppercase;letter-spacing:.6px}
+  .tabcard .c1{flex:1}
+  .tabcard .c2{width:78px;text-align:right}
+  .tabcard .c3{width:74px;text-align:right;color:var(--ink2)}
+  .tabcard .tr .c1{font-size:13.5px;color:var(--ink2)}
+  .tabcard .tr .c2{font-size:14px;font-weight:700}
+  .tabcard .tr .c3{font-size:14px}
+  .tabcard .tr.rec .c2{color:var(--lime)}
   .expick{display:flex;gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:2px 0 10px;margin:0 -2px}
   .expick button{flex:0 0 auto;background:var(--card);border:1px solid var(--line);color:var(--ink2);
     border-radius:99px;padding:8px 13px;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
@@ -1110,7 +1122,9 @@
       if (!done.length) return;
       var top = 0, vol = 0, reps = 0;
       done.forEach(function(x){ if (x.w > top) top = x.w; vol += x.w * x.r; reps += x.r; });
-      pts.push({ date: s.date, top: top, vol: vol, reps: reps });
+      var best = 0;
+      done.forEach(function(x){ if (x.w === top && x.r > best) best = x.r; });
+      pts.push({ date: s.date, top: top, vol: vol, reps: reps, best: best });
     });
     return pts;
   }
@@ -1213,9 +1227,21 @@
       '<div><div class="k">Тренировок</div><div class="v">' + pts.length + '</div></div>' +
       '</div>';
 
+    var rows = '';
+    if (pts.length){
+      var maxTop = 0;
+      pts.forEach(function(p){ if (p.top > maxTop) maxTop = p.top; });
+      rows = '<div class="tabcard"><div class="th"><span class="c1">Дата</span>' +
+        '<span class="c2">Вес</span><span class="c3">Повторы</span></div>' +
+        pts.slice().reverse().map(function(p){
+          return '<div class="tr' + (p.top === maxTop && pts.length > 1 ? ' rec' : '') + '">' +
+            '<span class="c1">' + p.date.split('-').reverse().join('.') + '</span>' +
+            '<span class="c2">' + (p.top ? fmt(p.top) + ' кг' : '—') + '</span>' +
+            '<span class="c3">' + (p.best ? p.best : '—') + '</span></div>';
+        }).join('') + '</div>';
+    }
     app.innerHTML = picks + toggles + body +
-      '<div class="chartcard">' + stats + '</div>' +
-      '<div class="note">Данные из всего дневника, все периоды вместе. Упражнения с записями — первыми.</div>';
+      '<div class="chartcard">' + stats + '</div>' + rows;
 
     bar.innerHTML = '<button class="ghost" id="backBtn">Назад</button>';
     document.getElementById('backBtn').onclick = renderHome;
