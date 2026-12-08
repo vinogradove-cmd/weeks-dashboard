@@ -1085,9 +1085,18 @@
 
   function exCatalog(){
     var out = [], seen = {};
-    var days = DAYS();
-    Object.keys(days).forEach(function(k){
-      (days[k].ex || []).forEach(function(e){ if (!seen[e.id]){ seen[e.id] = 1; out.push(e); } });
+    Object.keys(PROGRAMS).forEach(function(pk){
+      var days = PROGRAMS[pk].days || {};
+      Object.keys(days).forEach(function(k){
+        (days[k].ex || []).forEach(function(e){ if (!seen[e.id]){ seen[e.id] = 1; out.push(e); } });
+      });
+    });
+    (db.sessions || []).forEach(function(s){
+      Object.keys(s.sets || {}).forEach(function(id){
+        if (seen[id]) return;
+        seen[id] = 1;
+        out.push({ id: id, name: id, m: '' });
+      });
     });
     return out;
   }
@@ -1095,7 +1104,6 @@
   function seriesFor(exId){
     var pts = [];
     (db.sessions || []).forEach(function(s){
-      if ((s.protocol || 'p1') !== (db.protocol || 'p1')) return;
       var arr = (s.sets || {})[exId] || [];
       var done = arr.filter(function(x){ return x && x.done && x.w != null && x.r != null; });
       if (!done.length) return;
@@ -1157,15 +1165,18 @@
       document.getElementById('backBtn').onclick = renderHome;
       return;
     }
-    if (!chartEx || !findByEx(chartEx) || !seriesFor(chartEx).length){
-      var best = cat[0].id, bestN = seriesFor(cat[0].id).length;
-      cat.forEach(function(e){ var k = seriesFor(e.id).length; if (k > bestN){ bestN = k; best = e.id; } });
-      chartEx = best;
-    }
+    if (!chartEx || !findByEx(chartEx) || !seriesFor(chartEx).length) chartEx = cat[0].id;
     var ex = findByEx(chartEx) || cat[0];
     var pts = seriesFor(chartEx);
     var metric = ex.bw ? 'reps' : chartMetric;
 
+    var cnt = {};
+    cat.forEach(function(e){ cnt[e.id] = seriesFor(e.id).length; });
+    cat.sort(function(a, b){
+      if (cnt[a.id] !== cnt[b.id]) return cnt[b.id] - cnt[a.id];
+      if ((a.m === '') !== (b.m === '')) return a.m === '' ? 1 : -1;
+      return 0;
+    });
     var picks = '<div class="expick">' + cat.map(function(e){
       return '<button data-ex="' + e.id + '"' + (e.id === chartEx ? ' class="sel"' : '') + '>' +
         (e.m ? '' : '') + e.name + '</button>';
@@ -1204,7 +1215,7 @@
 
     app.innerHTML = picks + toggles + body +
       '<div class="chartcard">' + stats + '</div>' +
-      '<div class="note">Данные из дневника за текущий период. Смена периода — на главном экране.</div>';
+      '<div class="note">Данные из всего дневника, все периоды вместе. Упражнения с записями — первыми.</div>';
 
     bar.innerHTML = '<button class="ghost" id="backBtn">Назад</button>';
     document.getElementById('backBtn').onclick = renderHome;
