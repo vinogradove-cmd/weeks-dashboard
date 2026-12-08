@@ -322,7 +322,7 @@
 
 
   var weekOff = 0;
-  var chartEx = null, chartMetric = 'w';
+  var chartEx = null, chartMetric = 'top';
   var KEY = 'gym.v1';
   var db = load();
   function load(){
@@ -1164,7 +1164,7 @@
     }
     var ex = findByEx(chartEx) || cat[0];
     var pts = seriesFor(chartEx);
-    var metric = ex.bw ? 'r' : chartMetric;
+    var metric = ex.bw ? 'reps' : chartMetric;
 
     var picks = '<div class="expick">' + cat.map(function(e){
       return '<button data-ex="' + e.id + '"' + (e.id === chartEx ? ' class="sel"' : '') + '>' +
@@ -1173,8 +1173,8 @@
 
     var toggles = ex.bw ? '<div class="meta">Упражнение с собственным весом — показываю повторы</div>'
       : '<div class="quick" id="mSw" style="margin-bottom:10px">' +
-        '<button data-m="w"' + (metric === 'w' ? ' class="sel"' : '') + '>Рабочий вес</button>' +
-        '<button data-m="v"' + (metric === 'v' ? ' class="sel"' : '') + '>Объём за тренировку</button>' +
+        '<button data-m="top"' + (metric === 'top' ? ' class="sel"' : '') + '>Рабочий вес</button>' +
+        '<button data-m="vol"' + (metric === 'vol' ? ' class="sel"' : '') + '>Объём за тренировку</button>' +
         '</div>';
 
     var body;
@@ -1192,7 +1192,7 @@
     var first = pts.length ? pts[0][metric] : 0;
     var grow = (pts.length > 1 && first) ? Math.round((last[metric] - first) / first * 1000) / 10 : null;
     var stats = '<div class="chartstat">' +
-      '<div><div class="k">' + (ex.bw ? 'Повторов' : (metric === 'w' ? 'Последний вес' : 'Объём')) + '</div>' +
+      '<div><div class="k">' + (ex.bw ? 'Повторов' : (metric === 'top' ? 'Последний вес' : 'Объём')) + '</div>' +
       '<div class="v">' + (last ? fmt(last[metric]) + (ex.bw ? '' : ' кг') : '—') + '</div></div>' +
       '<div><div class="k">Рекорд</div><div class="v lime">' +
       (pts.length ? fmt(recV) + (ex.bw ? '' : ' кг') + (recD ? ' · ' + recD.split('-').reverse().slice(0, 2).join('.') : '') : '—') +
