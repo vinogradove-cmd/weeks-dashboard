@@ -1280,8 +1280,9 @@
     } else {
       var stallN = list.filter(function(x){ return x.stall; }).length;
       var head = '<div class="meta" style="margin:14px 0 10px">' +
-        (stallN ? stallN + ' ' + (stallN === 1 ? 'упражнение стоит' : 'упражнений стоят') + ' без роста'
-                : 'Все упражнения растут 👍') + '</div>';
+        (stallN ? 'Застой: ' + stallN + ' ' + plural(stallN, 'упражнение', 'упражнения', 'упражнений')
+                : 'Застоя нет 👍') +
+        ((list.length - stallN) > 0 ? ' · растут: ' + (list.length - stallN) : '') + '</div>';
       body = head + '<div class="tabcard">' + list.map(function(x){
         var sub;
         if (x.stall){
