@@ -1157,7 +1157,11 @@
       document.getElementById('backBtn').onclick = renderHome;
       return;
     }
-    if (!chartEx || !findByEx(chartEx)) chartEx = cat[0].id;
+    if (!chartEx || !findByEx(chartEx) || !seriesFor(chartEx).length){
+      var best = cat[0].id, bestN = seriesFor(cat[0].id).length;
+      cat.forEach(function(e){ var k = seriesFor(e.id).length; if (k > bestN){ bestN = k; best = e.id; } });
+      chartEx = best;
+    }
     var ex = findByEx(chartEx) || cat[0];
     var pts = seriesFor(chartEx);
     var metric = ex.bw ? 'r' : chartMetric;
