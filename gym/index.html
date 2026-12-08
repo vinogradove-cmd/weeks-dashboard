@@ -126,6 +126,14 @@
   .chartstat .k{font-size:10.5px;color:var(--ink3);text-transform:uppercase;letter-spacing:.6px}
   .chartstat .v{font-size:15px;font-weight:700;margin-top:2px}
   .chartstat .v.lime{color:var(--lime)}
+  .arow{display:flex;align-items:flex-start;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
+  .arow:last-child{border-bottom:0}
+  .arow .an{flex:1;font-size:13.5px;line-height:1.3}
+  .arow .as{font-size:11.5px;color:var(--ink3);margin-top:3px}
+  .arow .av{font-size:14px;font-weight:700;white-space:nowrap}
+  .arow.stall .av{color:#F2B94E}
+  .arow.up .av{color:var(--lime)}
+  .arow.stall .as{color:#B08B4E}
   .tabcard{background:var(--card);border-radius:var(--r);padding:6px 14px 8px;margin-bottom:10px}
   .tabcard .th,.tabcard .tr{display:flex;align-items:center;padding:9px 0;border-bottom:1px solid var(--line)}
   .tabcard .tr:last-child{border-bottom:0}
@@ -654,7 +662,8 @@
       bar.innerHTML = '<button class="primary" id="otherBtn">Выбрать тренировку</button>';
     }
     html += '<div class="row2"><button class="ghost" id="histBtn2">История</button>' +
-      '<button class="ghost" id="chartBtn">Графики</button></div>';
+      '<button class="ghost" id="chartBtn">Графики</button>' +
+      '<button class="ghost" id="anBtn">Аналитика</button></div>';
     html += '<div class="diag">' + tgDiag() + '</div>';
     var pend = (db.sessions || []).filter(function(x){ return x.synced === false; });
     if (pend.length){
@@ -734,6 +743,8 @@
     document.getElementById('histBtn2').onclick = function(){ histSel = null; renderHistory(); };
     var cb2 = document.getElementById('chartBtn');
     if (cb2) cb2.onclick = function(){ renderCharts(); };
+    var ab2 = document.getElementById('anBtn');
+    if (ab2) ab2.onclick = function(){ renderAnalytics(); };
     if (document.getElementById('histBtnTop')) document.getElementById('histBtnTop').onclick = function(){ histSel = null; renderHistory(); };
   }
 
@@ -1170,6 +1181,90 @@
       '<path d="' + area + '" fill="url(#ag)"/>' +
       '<polyline points="' + line + '" fill="none" stroke="#C6F24E" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>' +
       dots + yl + xl + '</svg>';
+  }
+
+  function exVal(p, ex){ return ex.bw ? p.reps : p.top; }
+
+  function analyticsList(){
+    var cat = exCatalog(), out = [];
+    var today = new Date();
+    cat.forEach(function(e){
+      var pts = seriesFor(e.id);
+      if (pts.length < 2) return;
+      var recIdx = 0, best = exVal(pts[0], e);
+      for (var i = 1; i < pts.length; i++){
+        var v = exVal(pts[i], e);
+        if (v > best){ best = v; recIdx = i; }
+      }
+      var last = pts[pts.length - 1];
+      var recDate = pts[recIdx].date;
+      var d = new Date(recDate + 'T00:00:00');
+      var stallDays = Math.round((today - d) / 86400000);
+      out.push({
+        id: e.id, name: e.name, bw: e.bw,
+        val: exVal(last, e), best: best,
+        stallDays: stallDays, sinceRec: pts.length - 1 - recIdx,
+        n: pts.length, recDate: recDate,
+        stall: (pts.length - 1 - recIdx) >= 2 && stallDays >= 12,
+        up: recIdx === pts.length - 1
+      });
+    });
+    out.sort(function(a, b){
+      if (a.stall !== b.stall) return a.stall ? -1 : 1;
+      if (a.stall && b.stall) return b.stallDays - a.stallDays;
+      if (a.up !== b.up) return a.up ? -1 : 1;
+      return b.n - a.n;
+    });
+    return out;
+  }
+
+  function renderAnalytics(){
+    stopTick();
+    bar.className = 'barbtn';
+    setHeader('Аналитика', 'Где вес не растёт', '', null, 0);
+    if (chartPeriod === undefined) chartPeriod = (db.protocol || 'p1');
+    var list = analyticsList();
+    var periods = [{id: null, t: 'Все'}, {id: 'p1', t: 'Период 1'}, {id: 'p0', t: 'Период 0'}];
+    var pRow = '<div class="quick" id="anP" style="margin-bottom:10px">' + periods.map(function(x){
+      return '<button data-p="' + (x.id === null ? '' : x.id) + '"' +
+        ((chartPeriod || null) === x.id ? ' class="sel"' : '') + '>' + x.t + '</button>';
+    }).join('') + '</div>';
+    var body;
+    if (!list.length){
+      body = '<div class="empty">Мало данных — нужно хотя бы две тренировки по упражнению.</div>';
+    } else {
+      var stallN = list.filter(function(x){ return x.stall; }).length;
+      var head = '<div class="meta" style="margin:0 0 10px">' +
+        (stallN ? stallN + ' ' + (stallN === 1 ? 'упражнение стоит' : 'упражнений стоят') + ' без роста'
+                : 'Все упражнения растут 👍') + '</div>';
+      body = head + '<div class="tabcard">' + list.map(function(x){
+        var sub;
+        if (x.stall){
+          var wks = Math.max(1, Math.round(x.stallDays / 7));
+          sub = 'без роста ' + wks + ' нед · ' + x.sinceRec + ' ' + (x.sinceRec === 1 ? 'тренировка' : 'тренировки') + ' на том же весе';
+        } else if (x.up){
+          sub = 'растёт · рекорд ' + x.recDate.split('-').reverse().slice(0, 2).join('.');
+        } else {
+          sub = 'последний рекорд ' + x.recDate.split('-').reverse().slice(0, 2).join('.') + ' · ' + x.stallDays + ' дн';
+        }
+        var v = x.bw ? (x.val + ' повт') : (fmt(x.val) + ' кг');
+        return '<div class="arow' + (x.stall ? ' stall' : (x.up ? ' up' : '')) + '">' +
+          '<div class="an">' + x.name + '<div class="as">' + sub + '</div></div>' +
+          '<div class="av">' + v + '</div></div>';
+      }).join('') + '</div>' +
+      '<div class="note">Стоит — если вес не обновлялся две тренировки подряд и прошло больше 12 дней. Отметь упражнение, чтобы открыть его график.</div>';
+    }
+    app.innerHTML = pRow + body;
+    bar.innerHTML = '<button class="ghost" id="backBtn">Назад</button>';
+    document.getElementById('backBtn').onclick = renderHome;
+    var ps = document.getElementById('anP');
+    if (ps) Array.prototype.forEach.call(ps.querySelectorAll('[data-p]'), function(b){
+      b.onclick = function(){
+        var v = b.getAttribute('data-p');
+        chartPeriod = v ? v : null;
+        renderAnalytics();
+      };
+    });
   }
 
   function chartParts(){
