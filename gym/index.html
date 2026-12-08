@@ -674,7 +674,7 @@
         if (!tracking) return; tracking = false;
         var t = e.changedTouches[0], dx = t.clientX - sx0, dy = t.clientY - sy0;
         if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
-        if (dx > 0){ if (weekOff < 4) { weekOff++; renderHome(); } }
+        if (dx < 0){ if (weekOff < 4) { weekOff++; renderHome(); } }
         else { if (weekOff > -26) { weekOff--; renderHome(); } }
       }, {passive:true});
     }
