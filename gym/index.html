@@ -1138,7 +1138,7 @@
       done.forEach(function(x){ if (x.w > top) top = x.w; vol += x.w * x.r; reps += x.r; });
       var best = 0;
       done.forEach(function(x){ if (x.w === top && x.r > best) best = x.r; });
-      pts.push({ date: s.date, top: top, vol: vol, reps: reps, best: best });
+      pts.push({ date: s.date, top: top, vol: vol, reps: reps, best: best, sets: done, week: s.week || 0 });
     });
     return pts;
   }
@@ -1192,6 +1192,33 @@
 
   function exVal(p, ex){ return ex.bw ? p.reps : p.top; }
 
+  function targetReps(week){
+    if (P().fixedReps) return P().fixedReps;
+    return (week || 1) <= 2 ? 20 : 15;
+  }
+
+  function hintsList(){
+    var cat = exCatalog(), out = [];
+    cat.forEach(function(e){
+      if (e.bw) return;
+      var pts = seriesFor(e.id);
+      if (!pts.length) return;
+      var last = pts[pts.length - 1];
+      var need = targetReps(last.week);
+      var atTop = last.sets.filter(function(x){ return x.w === last.top; });
+      if (!atTop.length || last.top <= 0) return;
+      var okSets = atTop.filter(function(x){ return x.r >= need; }).length;
+      var total = last.sets.length;
+      if (okSets >= Math.max(3, Math.min(total, atTop.length)) && okSets >= atTop.length - 1){
+        var step = (e.m === 'legs') ? 5 : 2.5;
+        out.push({ id: e.id, name: e.name, top: last.top, next: last.top + step,
+          date: last.date, need: need, okSets: okSets, sets: atTop.length });
+      }
+    });
+    out.sort(function(a, b){ return b.top - a.top; });
+    return out;
+  }
+
   function analyticsList(){
     var cat = exCatalog(), out = [];
     var today = new Date();
@@ -1236,12 +1263,23 @@
       return '<button data-p="' + (x.id === null ? '' : x.id) + '"' +
         ((chartPeriod || null) === x.id ? ' class="sel"' : '') + '>' + x.t + '</button>';
     }).join('') + '</div>';
+    var hints = hintsList();
+    var hintBlock = '';
+    if (hints.length){
+      hintBlock = '<div class="chartcard" style="padding:12px 14px 6px"><div class="k" style="font-size:10.5px;color:var(--ink3);text-transform:uppercase;letter-spacing:.6px">Пора добавлять</div>' +
+        hints.map(function(h){
+          return '<div class="arow up" data-ex="' + h.id + '">' +
+            '<div class="an">' + h.name + '<div class="as">' + h.okSets + ' из ' + h.sets +
+            ' подходов по ' + h.need + ' → +' + fmt(h.next - h.top) + ' кг</div></div>' +
+            '<div class="av">' + fmt(h.next) + ' кг</div></div>';
+        }).join('') + '</div>';
+    }
     var body;
-    if (!list.length){
+    if (!list.length && !hintBlock){
       body = '<div class="empty">Мало данных — нужно хотя бы две тренировки по упражнению.</div>';
     } else {
       var stallN = list.filter(function(x){ return x.stall; }).length;
-      var head = '<div class="meta" style="margin:0 0 10px">' +
+      var head = '<div class="meta" style="margin:14px 0 10px">' +
         (stallN ? stallN + ' ' + (stallN === 1 ? 'упражнение стоит' : 'упражнений стоят') + ' без роста'
                 : 'Все упражнения растут 👍') + '</div>';
       body = head + '<div class="tabcard">' + list.map(function(x){
@@ -1260,9 +1298,9 @@
           '<div class="an">' + x.name + '<div class="as">' + sub + '</div></div>' +
           '<div class="av">' + v + '</div></div>';
       }).join('') + '</div>' +
-      '<div class="note">Стоит — если вес не обновлялся две тренировки подряд и прошло больше 12 дней. Нажми на упражнение — откроется его график.</div>';
+      '<div class="note">Пора добавлять — когда все подходы сделаны на целевом числе повторов. Стоит — две тренировки без рекорда и больше 12 дней. Нажми на упражнение — откроется график.</div>';
     }
-    app.innerHTML = pRow + body;
+    app.innerHTML = pRow + hintBlock + body;
     bar.innerHTML = '<button class="ghost" id="backBtn">Назад</button>';
     document.getElementById('backBtn').onclick = renderHome;
     var ps = document.getElementById('anP');
