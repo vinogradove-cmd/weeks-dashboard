@@ -1219,6 +1219,55 @@
     return out;
   }
 
+  function sessionTotals(){
+    var out = [];
+    (db.sessions || []).forEach(function(s){
+      if (chartPeriod && (s.protocol || 'p1') !== chartPeriod) return;
+      var v = s.volume || 0;
+      if (!v){
+        Object.keys(s.sets || {}).forEach(function(k){
+          (s.sets[k] || []).forEach(function(x){ if (x && x.w && x.r) v += x.w * x.r; });
+        });
+      }
+      out.push({ date: s.date, vol: v });
+    });
+    out.sort(function(a, b){ return a.date < b.date ? -1 : 1; });
+    return out;
+  }
+
+  function weekStartOf(dateStr){
+    var d = new Date(dateStr + 'T00:00:00');
+    var dow = (d.getDay() + 6) % 7;
+    d.setDate(d.getDate() - dow);
+    return d.toISOString().slice(0, 10);
+  }
+
+  function analyticsSummary(){
+    var t = sessionTotals();
+    var res = { lastDelta: null, weekAvg: null, weekVol: 0, sessions: t.length };
+    if (t.length > 1 && t[t.length - 2].vol > 0){
+      res.lastDelta = Math.round((t[t.length - 1].vol - t[t.length - 2].vol) / t[t.length - 2].vol * 1000) / 10;
+    }
+    var weeks = {}, order = [];
+    t.forEach(function(x){
+      var k = weekStartOf(x.date);
+      if (!weeks[k]){ weeks[k] = 0; order.push(k); }
+      weeks[k] += x.vol;
+    });
+    var deltas = [];
+    for (var i = 1; i < order.length && i <= 4; i++){
+      var prev = weeks[order[i - 1]];
+      if (prev > 0) deltas.push((weeks[order[i]] - prev) / prev * 100);
+    }
+    if (deltas.length){
+      res.weekAvg = Math.round(deltas.reduce(function(a, b){ return a + b; }, 0) / deltas.length * 10) / 10;
+    }
+    var from = new Date(); from.setDate(from.getDate() - 6);
+    var fk = from.toISOString().slice(0, 10);
+    t.forEach(function(x){ if (x.date >= fk) res.weekVol += x.vol; });
+    return res;
+  }
+
   function analyticsList(){
     var cat = exCatalog(), out = [];
     var today = new Date();
@@ -1234,9 +1283,22 @@
       var recDate = pts[recIdx].date;
       var d = new Date(recDate + 'T00:00:00');
       var stallDays = Math.round((today - d) / 86400000);
+      var need = targetReps(last.week);
+      var atTop = (last.sets || []).filter(function(x){ return x.w === last.top; });
+      var maxRep = 0;
+      atTop.forEach(function(x){ if (x.r > maxRep) maxRep = x.r; });
+      var okCnt = atTop.filter(function(x){ return x.r >= need; }).length;
+      var rec = '', kind = '';
+      if (!e.bw && last.top > 0 && atTop.length){
+        if (okCnt >= atTop.length - 1 && okCnt >= Math.min(3, atTop.length)){
+          rec = 'добавим вес: +' + fmt((e.m === 'legs') ? 5 : 2.5) + ' кг'; kind = 'w';
+        } else if (maxRep && maxRep < need){
+          rec = 'добьём повторы: ' + maxRep + ' из ' + need; kind = 'r';
+        }
+      }
       out.push({
         id: e.id, name: e.name, bw: e.bw,
-        val: exVal(last, e), best: best,
+        val: exVal(last, e), best: best, rec: rec, kind: kind,
         stallDays: stallDays, sinceRec: pts.length - 1 - recIdx,
         n: pts.length, recDate: recDate,
         stall: (pts.length - 1 - recIdx) >= 2 && stallDays >= 12,
@@ -1295,13 +1357,24 @@
           sub = 'последний рекорд ' + x.recDate.split('-').reverse().slice(0, 2).join('.') + ' · ' + x.stallDays + ' дн';
         }
         var v = x.bw ? (x.val + ' повт') : (fmt(x.val) + ' кг');
+        var recLine = x.rec ? '<div class="as" style="color:' +
+          (x.kind === 'w' ? 'var(--lime)' : '#F2B94E') + '">' + x.rec + '</div>' : '';
         return '<div class="arow' + (x.stall ? ' stall' : (x.up ? ' up' : '')) + '" data-ex="' + x.id + '">' +
-          '<div class="an">' + x.name + '<div class="as">' + sub + '</div></div>' +
+          '<div class="an">' + x.name + '<div class="as">' + sub + '</div>' + recLine + '</div>' +
           '<div class="av">' + v + '</div></div>';
       }).join('') + '</div>' +
       '<div class="note">Пора добавлять — когда все подходы сделаны на целевом числе повторов. Стоит — две тренировки без рекорда и больше 12 дней. Нажми на упражнение — откроется график.</div>';
     }
-    app.innerHTML = pRow + hintBlock + body;
+    var sm = analyticsSummary();
+    var sign = function(v){ return v == null ? '—' : (v > 0 ? '+' : (v < 0 ? '−' : '')) + fmt(Math.abs(v)) + '%'; };
+    var summary = '<div class="chartcard"><div class="chartstat">' +
+      '<div><div class="k">К прошлой</div><div class="v' + (sm.lastDelta > 0 ? ' lime' : '') + '">' +
+        sign(sm.lastDelta) + '</div></div>' +
+      '<div><div class="k">В среднем за неделю</div><div class="v">' + sign(sm.weekAvg) + '</div></div>' +
+      '<div><div class="k">Объём за 7 дней</div><div class="v">' + (sm.weekVol ? fmt(sm.weekVol) + ' кг' : '—') + '</div></div>' +
+      '<div><div class="k">Тренировок</div><div class="v">' + sm.sessions + '</div></div>' +
+      '</div></div>';
+    app.innerHTML = pRow + summary + hintBlock + body;
     bar.innerHTML = '<button class="ghost" id="backBtn">Назад</button>';
     document.getElementById('backBtn').onclick = renderHome;
     var ps = document.getElementById('anP');
