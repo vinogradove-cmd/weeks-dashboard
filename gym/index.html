@@ -126,6 +126,11 @@
   .chartstat .k{font-size:10.5px;color:var(--ink3);text-transform:uppercase;letter-spacing:.6px}
   .chartstat .v{font-size:15px;font-weight:700;margin-top:2px}
   .chartstat .v.lime{color:var(--lime)}
+  .bodycard{background:var(--card);border-radius:var(--r);padding:10px 14px 12px;margin-bottom:10px}
+  .bodycard svg{display:block;width:100%;height:auto}
+  .bmfoot{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+  .bmchip{font-size:11.5px;color:var(--lime);background:rgba(198,242,78,.10);border:1px solid rgba(198,242,78,.3);
+    border-radius:99px;padding:3px 9px}
   .arow{display:flex;align-items:flex-start;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
   .arow:last-child{border-bottom:0}
   .arow .an{flex:1;font-size:13.5px;line-height:1.3}
@@ -328,6 +333,72 @@
     arms: '<path d="M12.6 10.6 9.6 16.4M19.4 10.6 22.4 16.4" class="acc"/>',
     core: '<path d="M13.4 13.4h5.2M13.2 15.6h5.6M13.5 17.8h5" class="acc"/>'
   };
+  var MNAMES = {legs:'Ноги', back:'Спина', chest:'Грудь', shoulders:'Плечи', arms:'Руки', core:'Пресс'};
+
+  function bodySVG(active){
+    var LIME = '#C6F24E', OFF = '#2E3846', BASE = '#222A35', LINE = '#1A2129';
+    function f(g){ return active[g] ? LIME : OFF; }
+    function front(){
+      var o = '';
+      o += '<circle cx="50" cy="14" r="10" fill="' + BASE + '"/>';
+      o += '<rect x="46" y="22" width="8" height="7" fill="' + BASE + '"/>';
+      o += '<rect x="32" y="26" width="36" height="68" rx="13" fill="' + BASE + '"/>';
+      o += '<ellipse cx="30" cy="36" rx="7.5" ry="6.5" fill="' + f('shoulders') + '"/>' +
+           '<ellipse cx="70" cy="36" rx="7.5" ry="6.5" fill="' + f('shoulders') + '"/>';
+      o += '<rect x="20" y="41" width="8" height="34" rx="4" fill="' + f('arms') + '"/>' +
+           '<rect x="72" y="41" width="8" height="34" rx="4" fill="' + f('arms') + '"/>';
+      o += '<rect x="20" y="76" width="7" height="24" rx="3.5" fill="' + BASE + '"/>' +
+           '<rect x="73" y="76" width="7" height="24" rx="3.5" fill="' + BASE + '"/>';
+      o += '<rect x="36" y="33" width="12" height="17" rx="4.5" fill="' + f('chest') + '"/>' +
+           '<rect x="52" y="33" width="12" height="17" rx="4.5" fill="' + f('chest') + '"/>';
+      o += '<rect x="41" y="53" width="18" height="28" rx="6" fill="' + f('core') + '"/>';
+      o += '<rect x="35" y="91" width="13" height="40" rx="6" fill="' + f('legs') + '"/>' +
+           '<rect x="52" y="91" width="13" height="40" rx="6" fill="' + f('legs') + '"/>';
+      o += '<rect x="36" y="133" width="11" height="26" rx="5.5" fill="' + f('legs') + '"/>' +
+           '<rect x="53" y="133" width="11" height="26" rx="5.5" fill="' + f('legs') + '"/>';
+      o += '<rect x="34" y="160" width="14" height="6" rx="3" fill="' + BASE + '"/>' +
+           '<rect x="52" y="160" width="14" height="6" rx="3" fill="' + BASE + '"/>';
+      return o;
+    }
+    function back(){
+      var o = '';
+      o += '<circle cx="50" cy="14" r="10" fill="' + BASE + '"/>';
+      o += '<rect x="46" y="22" width="8" height="7" fill="' + BASE + '"/>';
+      o += '<rect x="32" y="26" width="36" height="68" rx="13" fill="' + BASE + '"/>';
+      o += '<ellipse cx="30" cy="36" rx="7.5" ry="6.5" fill="' + f('shoulders') + '"/>' +
+           '<ellipse cx="70" cy="36" rx="7.5" ry="6.5" fill="' + f('shoulders') + '"/>';
+      o += '<rect x="20" y="41" width="8" height="34" rx="4" fill="' + f('arms') + '"/>' +
+           '<rect x="72" y="41" width="8" height="34" rx="4" fill="' + f('arms') + '"/>';
+      o += '<rect x="20" y="76" width="7" height="24" rx="3.5" fill="' + BASE + '"/>' +
+           '<rect x="73" y="76" width="7" height="24" rx="3.5" fill="' + BASE + '"/>';
+      o += '<path d="M50 27 L62 35 L50 46 L38 35 Z" fill="' + f('back') + '"/>';
+      o += '<path d="M38 44 L30 56 L33 74 L46 76 L46 46 Z" fill="' + f('back') + '"/>' +
+           '<path d="M62 44 L70 56 L67 74 L54 76 L54 46 Z" fill="' + f('back') + '"/>';
+      o += '<ellipse cx="43" cy="86" rx="8" ry="7" fill="' + f('legs') + '"/>' +
+           '<ellipse cx="57" cy="86" rx="8" ry="7" fill="' + f('legs') + '"/>';
+      o += '<rect x="35" y="94" width="13" height="38" rx="6" fill="' + f('legs') + '"/>' +
+           '<rect x="52" y="94" width="13" height="38" rx="6" fill="' + f('legs') + '"/>';
+      o += '<rect x="36" y="133" width="11" height="26" rx="5.5" fill="' + f('legs') + '"/>' +
+           '<rect x="53" y="133" width="11" height="26" rx="5.5" fill="' + f('legs') + '"/>';
+      o += '<rect x="34" y="160" width="14" height="6" rx="3" fill="' + BASE + '"/>' +
+           '<rect x="52" y="160" width="14" height="6" rx="3" fill="' + BASE + '"/>';
+      return o;
+    }
+    return '<svg viewBox="0 0 200 176" xmlns="http://www.w3.org/2000/svg">' +
+      '<g>' + front() + '</g>' +
+      '<g transform="translate(100,0)">' + back() + '</g></svg>';
+  }
+
+  function bodyCard(groups){
+    var act = {};
+    (groups || []).forEach(function(g){ act[g] = true; });
+    var chips = Object.keys(MNAMES).filter(function(g){ return act[g]; }).map(function(g){
+      return '<span class="bmchip">' + MNAMES[g] + '</span>';
+    }).join('');
+    return '<div class="bodycard">' + bodySVG(act) +
+      '<div class="bmfoot">' + (chips || '<span class="bmchip">отдых</span>') + '</div></div>';
+  }
+
   function mIcon(g){
     return '<span class="mi"><svg viewBox="0 0 32 32" fill="none" stroke-linecap="round" stroke-linejoin="round">' +
       '<g class="mb"><circle cx="16" cy="5.2" r="3"/><path d="M12.6 9.6h6.8l.6 9H12z"/>' +
@@ -816,9 +887,12 @@
     setHeader(prog.name, prog.day + ' · ' + SETS + '×' + repsForWeek(cur.week),
       prog.chip || DOW[day], cur.week, workoutProgress());
 
+    var groups = [];
+    prog.ex.forEach(function(ex){ if (ex.m && groups.indexOf(ex.m) < 0) groups.push(ex.m); });
     app.innerHTML = '<div class="timer"><span class="clk" id="tmr">0:00</span>' +
       '<span class="lbl">в зале</span>' +
       '<span class="since">' + sinceStr(cur.started) + '</span></div>' +
+      bodyCard(groups) +
       prog.ex.map(function(ex, i){
       var sets = cur.sets[ex.id] || (cur.sets[ex.id] = []);
       var full = sets.length && sets.every(isDone);
