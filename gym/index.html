@@ -886,12 +886,9 @@
     setHeader(prog.name, prog.day + ' · ' + SETS + '×' + repsForWeek(cur.week),
       prog.chip || DOW[day], cur.week, workoutProgress());
 
-    var groups = [];
-    prog.ex.forEach(function(ex){ if (ex.m && groups.indexOf(ex.m) < 0) groups.push(ex.m); });
     app.innerHTML = '<div class="timer"><span class="clk" id="tmr">0:00</span>' +
       '<span class="lbl">в зале</span>' +
       '<span class="since">' + sinceStr(cur.started) + '</span></div>' +
-      bodyCard(groups) +
       prog.ex.map(function(ex, i){
       var sets = cur.sets[ex.id] || (cur.sets[ex.id] = []);
       var full = sets.length && sets.every(isDone);
