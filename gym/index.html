@@ -336,57 +336,56 @@
   var MNAMES = {legs:'Ноги', back:'Спина', chest:'Грудь', shoulders:'Плечи', arms:'Руки', core:'Пресс'};
 
   function bodySVG(active){
-    var LIME = '#C6F24E', OFF = '#2E3846', BASE = '#222A35', LINE = '#1A2129';
+    var LIME = '#C7F250', OFF = '#2F3946', BASE = '#232B37';
     function f(g){ return active[g] ? LIME : OFF; }
+    function silhouette(){
+      var o = '';
+      o += '<ellipse cx="50" cy="15" rx="9.5" ry="10.5" fill="' + BASE + '"/>';
+      o += '<path d="M45 24 L55 24 L56 30 L44 30 Z" fill="' + BASE + '"/>';
+      o += '<path d="M50 28 C41 28 34 30 31.5 37 C29 45 30.5 58 32 68 C33.4 80 36.5 90 41 95 L59 95 C63.5 90 66.6 80 68 68 C69.5 58 71 45 68.5 37 C66 30 59 28 50 28 Z" fill="' + BASE + '"/>';
+      o += '<path d="M31 36 C25 39 21 48 20.5 60 C20.2 68 21 75 22.5 79 L29 78 C27.5 71 27 62 28 54 C29 47 31 41 33 38 Z" fill="' + BASE + '"/>';
+      o += '<path d="M69 36 C75 39 79 48 79.5 60 C79.8 68 79 75 77.5 79 L71 78 C72.5 71 73 62 72 54 C71 47 69 41 67 38 Z" fill="' + BASE + '"/>';
+      o += '<path d="M41 94 C38 100 37 112 37 124 C37 136 38 146 39 156 L48 156 C48.5 142 48.5 126 48 112 C48 104 47.5 98 47 94 Z" fill="' + BASE + '"/>';
+      o += '<path d="M59 94 C62 100 63 112 63 124 C63 136 62 146 61 156 L52 156 C51.5 142 51.5 126 52 112 C52 104 52.5 98 53 94 Z" fill="' + BASE + '"/>';
+      o += '<path d="M38 156 L48 156 L47.5 164 L36 164 Z" fill="' + BASE + '"/>' +
+           '<path d="M52 156 L62 156 L64 164 L52.5 164 Z" fill="' + BASE + '"/>';
+      return o;
+    }
     function front(){
       var o = '';
-      o += '<circle cx="50" cy="14" r="10" fill="' + BASE + '"/>';
-      o += '<rect x="46" y="22" width="8" height="7" fill="' + BASE + '"/>';
-      o += '<rect x="32" y="26" width="36" height="68" rx="13" fill="' + BASE + '"/>';
-      o += '<ellipse cx="30" cy="36" rx="7.5" ry="6.5" fill="' + f('shoulders') + '"/>' +
-           '<ellipse cx="70" cy="36" rx="7.5" ry="6.5" fill="' + f('shoulders') + '"/>';
-      o += '<rect x="20" y="41" width="8" height="34" rx="4" fill="' + f('arms') + '"/>' +
-           '<rect x="72" y="41" width="8" height="34" rx="4" fill="' + f('arms') + '"/>';
-      o += '<rect x="20" y="76" width="7" height="24" rx="3.5" fill="' + BASE + '"/>' +
-           '<rect x="73" y="76" width="7" height="24" rx="3.5" fill="' + BASE + '"/>';
-      o += '<rect x="36" y="33" width="12" height="17" rx="4.5" fill="' + f('chest') + '"/>' +
-           '<rect x="52" y="33" width="12" height="17" rx="4.5" fill="' + f('chest') + '"/>';
-      o += '<rect x="41" y="53" width="18" height="28" rx="6" fill="' + f('core') + '"/>';
-      o += '<rect x="35" y="91" width="13" height="40" rx="6" fill="' + f('legs') + '"/>' +
-           '<rect x="52" y="91" width="13" height="40" rx="6" fill="' + f('legs') + '"/>';
-      o += '<rect x="36" y="133" width="11" height="26" rx="5.5" fill="' + f('legs') + '"/>' +
-           '<rect x="53" y="133" width="11" height="26" rx="5.5" fill="' + f('legs') + '"/>';
-      o += '<rect x="34" y="160" width="14" height="6" rx="3" fill="' + BASE + '"/>' +
-           '<rect x="52" y="160" width="14" height="6" rx="3" fill="' + BASE + '"/>';
+      o += '<ellipse cx="31" cy="37" rx="6.5" ry="6" fill="' + f('shoulders') + '"/>' +
+           '<ellipse cx="69" cy="37" rx="6.5" ry="6" fill="' + f('shoulders') + '"/>';
+      o += '<path d="M50 33 C43 32 37 35 36 43 C35.4 48 41 51 50 51 Z" fill="' + f('chest') + '"/>' +
+           '<path d="M50 33 C57 32 63 35 64 43 C64.6 48 59 51 50 51 Z" fill="' + f('chest') + '"/>';
+      o += '<path d="M50 54 C44 54 41 56 40.5 61 C40 72 41 79 43 84 L57 84 C59 79 60 72 59.5 61 C59 56 56 54 50 54 Z" fill="' + f('core') + '"/>';
+      o += '<path d="M30 44 C26 50 25 58 25 67 L30 68 C30 60 31 52 33 46 Z" fill="' + f('arms') + '"/>' +
+           '<path d="M70 44 C74 50 75 58 75 67 L70 68 C70 60 69 52 67 46 Z" fill="' + f('arms') + '"/>';
+      o += '<path d="M43 96 C40 106 39.5 118 40 130 L47.5 130 C47.5 118 47.5 106 47 96 Z" fill="' + f('legs') + '"/>' +
+           '<path d="M57 96 C60 106 60.5 118 60 130 L52.5 130 C52.5 118 52.5 106 53 96 Z" fill="' + f('legs') + '"/>';
+      o += '<path d="M40.5 133 C39.5 142 39.5 150 40 157 L47 157 C47.4 149 47.2 141 47 133 Z" fill="' + f('legs') + '"/>' +
+           '<path d="M59.5 133 C60.5 142 60.5 150 60 157 L53 157 C52.6 149 52.8 141 53 133 Z" fill="' + f('legs') + '"/>';
       return o;
     }
     function back(){
       var o = '';
-      o += '<circle cx="50" cy="14" r="10" fill="' + BASE + '"/>';
-      o += '<rect x="46" y="22" width="8" height="7" fill="' + BASE + '"/>';
-      o += '<rect x="32" y="26" width="36" height="68" rx="13" fill="' + BASE + '"/>';
-      o += '<ellipse cx="30" cy="36" rx="7.5" ry="6.5" fill="' + f('shoulders') + '"/>' +
-           '<ellipse cx="70" cy="36" rx="7.5" ry="6.5" fill="' + f('shoulders') + '"/>';
-      o += '<rect x="20" y="41" width="8" height="34" rx="4" fill="' + f('arms') + '"/>' +
-           '<rect x="72" y="41" width="8" height="34" rx="4" fill="' + f('arms') + '"/>';
-      o += '<rect x="20" y="76" width="7" height="24" rx="3.5" fill="' + BASE + '"/>' +
-           '<rect x="73" y="76" width="7" height="24" rx="3.5" fill="' + BASE + '"/>';
-      o += '<path d="M50 27 L62 35 L50 46 L38 35 Z" fill="' + f('back') + '"/>';
-      o += '<path d="M38 44 L30 56 L33 74 L46 76 L46 46 Z" fill="' + f('back') + '"/>' +
-           '<path d="M62 44 L70 56 L67 74 L54 76 L54 46 Z" fill="' + f('back') + '"/>';
-      o += '<ellipse cx="43" cy="86" rx="8" ry="7" fill="' + f('legs') + '"/>' +
-           '<ellipse cx="57" cy="86" rx="8" ry="7" fill="' + f('legs') + '"/>';
-      o += '<rect x="35" y="94" width="13" height="38" rx="6" fill="' + f('legs') + '"/>' +
-           '<rect x="52" y="94" width="13" height="38" rx="6" fill="' + f('legs') + '"/>';
-      o += '<rect x="36" y="133" width="11" height="26" rx="5.5" fill="' + f('legs') + '"/>' +
-           '<rect x="53" y="133" width="11" height="26" rx="5.5" fill="' + f('legs') + '"/>';
-      o += '<rect x="34" y="160" width="14" height="6" rx="3" fill="' + BASE + '"/>' +
-           '<rect x="52" y="160" width="14" height="6" rx="3" fill="' + BASE + '"/>';
+      o += '<ellipse cx="31" cy="37" rx="6.5" ry="6" fill="' + f('shoulders') + '"/>' +
+           '<ellipse cx="69" cy="37" rx="6.5" ry="6" fill="' + f('shoulders') + '"/>';
+      o += '<path d="M50 29 L61 36 L50 49 L39 36 Z" fill="' + f('back') + '"/>';
+      o += '<path d="M39 38 C33 44 30.5 55 31.5 66 C32 73 35 79 39 82 L46 80 C44 70 43.5 58 45 46 Z" fill="' + f('back') + '"/>' +
+           '<path d="M61 38 C67 44 69.5 55 68.5 66 C68 73 65 79 61 82 L54 80 C56 70 56.5 58 55 46 Z" fill="' + f('back') + '"/>';
+      o += '<path d="M30 44 C26 50 25 58 25 67 L30 68 C30 60 31 52 33 46 Z" fill="' + f('arms') + '"/>' +
+           '<path d="M70 44 C74 50 75 58 75 67 L70 68 C70 60 69 52 67 46 Z" fill="' + f('arms') + '"/>';
+      o += '<path d="M50 84 C43 83 38 86 38 90 C38 95 43 98 47 96 L47 86 Z" fill="' + f('legs') + '"/>' +
+           '<path d="M50 84 C57 83 62 86 62 90 C62 95 57 98 53 96 L53 86 Z" fill="' + f('legs') + '"/>';
+      o += '<path d="M43 97 C40 107 39.5 118 40 130 L47.5 130 C47.5 118 47.5 107 47 97 Z" fill="' + f('legs') + '"/>' +
+           '<path d="M57 97 C60 107 60.5 118 60 130 L52.5 130 C52.5 118 52.5 107 53 97 Z" fill="' + f('legs') + '"/>';
+      o += '<path d="M40.5 133 C39.5 142 39.5 150 40 157 L47 157 C47.4 149 47.2 141 47 133 Z" fill="' + f('legs') + '"/>' +
+           '<path d="M59.5 133 C60.5 142 60.5 150 60 157 L53 157 C52.6 149 52.8 141 53 133 Z" fill="' + f('legs') + '"/>';
+      o += '<path d="M50 52 L50 82" stroke="#1A2129" stroke-width="0.8" opacity=".5"/>';
       return o;
     }
-    return '<svg viewBox="0 0 200 176" xmlns="http://www.w3.org/2000/svg">' +
-      '<g>' + front() + '</g>' +
-      '<g transform="translate(100,0)">' + back() + '</g></svg>';
+    return '<svg viewBox="0 0 200 172"><g>' + silhouette() + front() + '</g>' +
+      '<g transform="translate(100,0)">' + silhouette() + back() + '</g></svg>';
   }
 
   function bodyCard(groups){
