@@ -119,6 +119,10 @@
   .dcard .dval{font-size:21px;font-weight:700;letter-spacing:-.4px;margin-top:3px}
   .dcard .x{flex:0 0 auto}
   .wstrip{display:flex;gap:2px}
+  .wkgrip{touch-action:pan-y;margin:0 -2px}
+  .wklbl{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--ink3);margin-top:8px;letter-spacing:.2px}
+  .wklbl .now{background:none;border:0;color:var(--lime);font-size:11px;padding:2px 0;cursor:pointer}
+  .wklbl .swhint{color:var(--ink4,#5d6166);font-size:10px;letter-spacing:.6px}
   .wd{flex:1;min-width:0;background:none;border:0;padding:2px 0 0;display:flex;flex-direction:column;
     align-items:center;gap:4px;cursor:pointer;color:inherit}
   .wd .lbl{font-size:10px;letter-spacing:.4px;text-transform:uppercase;color:var(--ink3)}
@@ -306,6 +310,7 @@
   function repsForWeek(w){ if (P().fixedReps) return P().fixedReps; return w <= 2 ? 20 : 15; }
 
 
+  var weekOff = 0;
   var KEY = 'gym.v1';
   var db = load();
   function load(){
@@ -529,7 +534,7 @@
     var today = new Date(), todayKey = ymd(today);
     var dowMon = (today.getDay() + 6) % 7;
     var base = new Date(today.getTime());
-    base.setDate(base.getDate() - dowMon);
+    base.setDate(base.getDate() - dowMon + weekOff * 7);
     var cells = [];
     for (var i = 0; i < 7; i++){
       var dt = new Date(base.getTime()); dt.setDate(base.getDate() + i);
@@ -545,7 +550,14 @@
         '<span class="vol">' + (vol ? (Math.round(vol / 100) / 10).toString().replace('.', ',') + 'т' : '') +
         '</span></button>');
     }
-    return '<div class="wstrip">' + cells.join('') + '</div>';
+    var last = new Date(base.getTime()); last.setDate(base.getDate() + 6);
+    var rng = base.getMonth() === last.getMonth()
+      ? base.getDate() + '–' + last.getDate() + ' ' + MON[last.getMonth()].slice(0, 3)
+      : base.getDate() + ' ' + MON[base.getMonth()].slice(0, 3) + ' – ' + last.getDate() + ' ' + MON[last.getMonth()].slice(0, 3);
+    return '<div class="wkgrip"><div class="wstrip">' + cells.join('') + '</div></div>' +
+      '<div class="wklbl"><span>' + (weekOff === 0 ? 'Эта неделя' : rng) + '</span>' +
+      (weekOff === 0 ? '<span class="swhint">свайп ← →</span>' : '<button class="now" id="wkNow">К текущей →</button>') +
+      '</div>';
   }
 
   function lastMetrics(){
@@ -644,11 +656,28 @@
         for (var i = mine.length - 1; i >= 0; i--){
           if (mine[i].date === key){ histSel = i; renderHistory(); return; }
         }
+        if (weekOff !== 0) { flash('Прошлая неделя — только просмотр'); return; }
         if (cur && countDone(cur) > 0) { flash('Сначала заверши текущую тренировку'); return; }
         if (DAYS()[dow]) startSession(dow);
         else flash('В этот день отдых');
       };
     });
+    var wkNow = document.getElementById('wkNow');
+    if (wkNow) wkNow.onclick = function(){ weekOff = 0; renderHome(); };
+    var grip = app.querySelector('.wkgrip');
+    if (grip){
+      var sx0 = 0, sy0 = 0, tracking = false;
+      grip.addEventListener('touchstart', function(e){
+        var t = e.touches[0]; sx0 = t.clientX; sy0 = t.clientY; tracking = true;
+      }, {passive:true});
+      grip.addEventListener('touchend', function(e){
+        if (!tracking) return; tracking = false;
+        var t = e.changedTouches[0], dx = t.clientX - sx0, dy = t.clientY - sy0;
+        if (Math.abs(dx) < 45 || Math.abs(dx) < Math.abs(dy) * 1.4) return;
+        if (dx > 0){ if (weekOff < 4) { weekOff++; renderHome(); } }
+        else { if (weekOff > -26) { weekOff--; renderHome(); } }
+      }, {passive:true});
+    }
     var sb = document.getElementById('startBtn');
     if (sb) sb.onclick = function(){
       if (cur && cur.date === ymd(new Date())) renderWorkout();
