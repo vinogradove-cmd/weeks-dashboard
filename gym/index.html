@@ -1172,52 +1172,15 @@
       dots + yl + xl + '</svg>';
   }
 
-  function renderCharts(){
-    stopTick();
-    bar.className = 'barbtn';
-    setHeader('Графики', 'Прогресс по упражнениям', '', null, 0);
-    if (chartPeriod === undefined) chartPeriod = (db.protocol || 'p1');
-    var prevRowScroll = 0, prevWin = 0;
-    var prevRow = app.querySelector('.expick');
-    if (prevRow) prevRowScroll = prevRow.scrollLeft;
-    prevWin = window.pageYOffset || document.documentElement.scrollTop || 0;
-    var cat = exCatalog();
-    if (!cat.length){
-      app.innerHTML = '<div class="empty">Нет упражнений в программе.</div>';
-      bar.innerHTML = '<button class="ghost" id="backBtn">Назад</button>';
-      document.getElementById('backBtn').onclick = renderHome;
-      return;
-    }
-    var cnt = {};
-    cat.forEach(function(e){ cnt[e.id] = seriesFor(e.id).length; });
-    cat.sort(function(a, b){
-      if (cnt[a.id] !== cnt[b.id]) return cnt[b.id] - cnt[a.id];
-      if ((a.m === '') !== (b.m === '')) return a.m === '' ? 1 : -1;
-      return 0;
-    });
-    if (chartPeriod && !Object.keys(cnt).some(function(k){ return cnt[k] > 0; })){
-      chartPeriod = null; chartEx = null; return renderCharts();
-    }
-    if (!chartEx || !cnt[chartEx]) chartEx = cat[0].id;
-    var ex = findByEx(chartEx) || cat[0];
+  function chartParts(){
+    var ex = findByEx(chartEx) || {name:'', m:'', bw:false};
     var pts = seriesFor(chartEx);
     var metric = ex.bw ? 'reps' : chartMetric;
-    var periods = [{id: null, t: 'Все'}, {id: 'p1', t: 'Период 1'}, {id: 'p0', t: 'Период 0'}];
-    var pRow = '<div class="quick" id="pSw" style="margin-bottom:10px">' + periods.map(function(x){
-      return '<button data-p="' + (x.id === null ? '' : x.id) + '"' +
-        ((chartPeriod || null) === x.id ? ' class="sel"' : '') + '>' + x.t + '</button>';
-    }).join('') + '</div>';
-    var picks = '<div class="expick">' + cat.map(function(e){
-      return '<button data-ex="' + e.id + '"' + (e.id === chartEx ? ' class="sel"' : '') + '>' +
-        (e.m ? '' : '') + e.name + '</button>';
-    }).join('') + '</div>';
-
     var toggles = ex.bw ? '<div class="meta">Упражнение с собственным весом — показываю повторы</div>'
       : '<div class="quick" id="mSw" style="margin-bottom:10px">' +
         '<button data-m="top"' + (metric === 'top' ? ' class="sel"' : '') + '>Рабочий вес</button>' +
         '<button data-m="vol"' + (metric === 'vol' ? ' class="sel"' : '') + '>Объём за тренировку</button>' +
         '</div>';
-
     var body;
     if (pts.length < 2){
       body = '<div class="chartcard"><div class="empty" style="padding:8px 0">' +
@@ -1226,7 +1189,6 @@
     } else {
       body = '<div class="chartcard">' + chartSVG(pts, metric, ex.bw ? 'повт' : 'кг') + '</div>';
     }
-
     var last = pts.length ? pts[pts.length - 1] : null;
     var recV = 0, recD = '';
     pts.forEach(function(p){ if (p[metric] > recV){ recV = p[metric]; recD = p.date; } });
@@ -1242,7 +1204,6 @@
       (grow == null ? '—' : (grow >= 0 ? '+' : '−') + fmt(Math.abs(grow)) + '%') + '</div></div>' +
       '<div><div class="k">Тренировок</div><div class="v">' + pts.length + '</div></div>' +
       '</div>';
-
     var rows = '';
     if (pts.length){
       var maxTop = 0;
@@ -1259,13 +1220,70 @@
             '<span class="c3">' + (p.best ? p.best : '—') + '</span></div>';
         }).join('') + '</div>';
     }
-    app.innerHTML = pRow + picks + toggles + body +
-      '<div class="chartcard">' + stats + '</div>' + rows;
+    return toggles + body + '<div class="chartcard">' + stats + '</div>' + rows;
+  }
 
+  function bindChartDyn(){
+    var ms = document.getElementById('mSw');
+    if (ms) Array.prototype.forEach.call(ms.querySelectorAll('[data-m]'), function(b){
+      b.onclick = function(){ chartMetric = b.getAttribute('data-m'); refreshChart(); };
+    });
+  }
+
+  function refreshChart(){
+    var dyn = document.getElementById('chartDyn');
+    if (!dyn) return renderCharts();
+    var row = app.querySelector('.expick');
+    var keep = row ? row.scrollLeft : 0;
+    var y = window.pageYOffset || 0;
+    Array.prototype.forEach.call(app.querySelectorAll('[data-ex]'), function(b){
+      if (b.getAttribute('data-ex') === chartEx) b.className = 'sel'; else b.className = '';
+    });
+    dyn.innerHTML = chartParts();
+    bindChartDyn();
+    if (row) row.scrollLeft = keep;
+    if (y) window.scrollTo(0, y);
+  }
+
+  function renderCharts(){
+    stopTick();
+    bar.className = 'barbtn';
+    setHeader('Графики', 'Прогресс по упражнениям', '', null, 0);
+    if (chartPeriod === undefined) chartPeriod = (db.protocol || 'p1');
+    var cat = exCatalog();
+    if (!cat.length){
+      app.innerHTML = '<div class="empty">Нет упражнений в программе.</div>';
+      bar.innerHTML = '<button class="ghost" id="backBtn">Назад</button>';
+      document.getElementById('backBtn').onclick = renderHome;
+      return;
+    }
+    var cnt = {};
+    cat.forEach(function(e){ cnt[e.id] = seriesFor(e.id).length; });
+    cat.sort(function(a, b){
+      if (cnt[a.id] !== cnt[b.id]) return cnt[b.id] - cnt[a.id];
+      if ((a.m === '') !== (b.m === '')) return a.m === '' ? 1 : -1;
+      return 0;
+    });
+    if (chartPeriod && !Object.keys(cnt).some(function(k){ return cnt[k] > 0; })){
+      chartPeriod = null; chartEx = null;
+      return renderCharts();
+    }
+    if (!chartEx || !cnt[chartEx]) chartEx = cat[0].id;
+    var periods = [{id: null, t: 'Все'}, {id: 'p1', t: 'Период 1'}, {id: 'p0', t: 'Период 0'}];
+    var pRow = '<div class="quick" id="pSw" style="margin-bottom:10px">' + periods.map(function(x){
+      return '<button data-p="' + (x.id === null ? '' : x.id) + '"' +
+        ((chartPeriod || null) === x.id ? ' class="sel"' : '') + '>' + x.t + '</button>';
+    }).join('') + '</div>';
+    var picks = '<div class="expick">' + cat.map(function(e){
+      return '<button data-ex="' + e.id + '"' + (e.id === chartEx ? ' class="sel"' : '') + '>' +
+        e.name + '</button>';
+    }).join('') + '</div>';
+    app.innerHTML = pRow + picks + '<div id="chartDyn">' + chartParts() + '</div>';
+    bindChartDyn();
     bar.innerHTML = '<button class="ghost" id="backBtn">Назад</button>';
     document.getElementById('backBtn').onclick = renderHome;
     Array.prototype.forEach.call(app.querySelectorAll('[data-ex]'), function(b){
-      b.onclick = function(){ chartEx = b.getAttribute('data-ex'); renderCharts(); };
+      b.onclick = function(){ chartEx = b.getAttribute('data-ex'); refreshChart(); };
     });
     var ps = document.getElementById('pSw');
     if (ps) Array.prototype.forEach.call(ps.querySelectorAll('[data-p]'), function(b){
@@ -1275,20 +1293,6 @@
         chartEx = null;
         renderCharts();
       };
-    });
-    var row = app.querySelector('.expick');
-    if (row && prevRowScroll){
-      row.scrollLeft = prevRowScroll;
-      var selChip = row.querySelector('button.sel');
-      if (selChip){
-        var need = selChip.offsetLeft - (row.clientWidth - selChip.offsetWidth) / 2;
-        row.scrollLeft = Math.max(0, need);
-      }
-    }
-    if (prevWin) window.scrollTo(0, prevWin);
-    var ms = document.getElementById('mSw');
-    if (ms) Array.prototype.forEach.call(ms.querySelectorAll('[data-m]'), function(b){
-      b.onclick = function(){ chartMetric = b.getAttribute('data-m'); renderCharts(); };
     });
   }
 
