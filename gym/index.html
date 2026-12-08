@@ -1105,7 +1105,8 @@
     var pts = [];
     (db.sessions || []).forEach(function(s){
       var arr = (s.sets || {})[exId] || [];
-      var done = arr.filter(function(x){ return x && x.done && x.w != null && x.r != null; });
+      var done = arr.filter(function(x){ return x && x.done !== false && x.w != null && x.r != null; });
+      if (!done.length) done = arr.filter(function(x){ return x && x.w != null && x.r != null; });
       if (!done.length) return;
       var top = 0, vol = 0, reps = 0;
       done.forEach(function(x){ if (x.w > top) top = x.w; vol += x.w * x.r; reps += x.r; });
