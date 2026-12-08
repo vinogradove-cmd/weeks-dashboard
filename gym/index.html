@@ -1183,6 +1183,13 @@
       dots + yl + xl + '</svg>';
   }
 
+  function plural(n, one, few, many){
+    var m10 = n % 10, m100 = n % 100;
+    if (m10 === 1 && m100 !== 11) return one;
+    if (m10 >= 2 && m10 <= 4 && (m100 < 12 || m100 > 14)) return few;
+    return many;
+  }
+
   function exVal(p, ex){ return ex.bw ? p.reps : p.top; }
 
   function analyticsList(){
@@ -1241,18 +1248,19 @@
         var sub;
         if (x.stall){
           var wks = Math.max(1, Math.round(x.stallDays / 7));
-          sub = 'без роста ' + wks + ' нед · ' + x.sinceRec + ' ' + (x.sinceRec === 1 ? 'тренировка' : 'тренировки') + ' на том же весе';
+          sub = 'без роста ' + wks + ' ' + plural(wks, 'неделя', 'недели', 'недель') + ' · ' +
+            x.sinceRec + ' ' + plural(x.sinceRec, 'тренировка', 'тренировки', 'тренировок') + ' на том же весе';
         } else if (x.up){
           sub = 'растёт · рекорд ' + x.recDate.split('-').reverse().slice(0, 2).join('.');
         } else {
           sub = 'последний рекорд ' + x.recDate.split('-').reverse().slice(0, 2).join('.') + ' · ' + x.stallDays + ' дн';
         }
         var v = x.bw ? (x.val + ' повт') : (fmt(x.val) + ' кг');
-        return '<div class="arow' + (x.stall ? ' stall' : (x.up ? ' up' : '')) + '">' +
+        return '<div class="arow' + (x.stall ? ' stall' : (x.up ? ' up' : '')) + '" data-ex="' + x.id + '">' +
           '<div class="an">' + x.name + '<div class="as">' + sub + '</div></div>' +
           '<div class="av">' + v + '</div></div>';
       }).join('') + '</div>' +
-      '<div class="note">Стоит — если вес не обновлялся две тренировки подряд и прошло больше 12 дней. Отметь упражнение, чтобы открыть его график.</div>';
+      '<div class="note">Стоит — если вес не обновлялся две тренировки подряд и прошло больше 12 дней. Нажми на упражнение — откроется его график.</div>';
     }
     app.innerHTML = pRow + body;
     bar.innerHTML = '<button class="ghost" id="backBtn">Назад</button>';
@@ -1264,6 +1272,9 @@
         chartPeriod = v ? v : null;
         renderAnalytics();
       };
+    });
+    Array.prototype.forEach.call(app.querySelectorAll('.arow[data-ex]'), function(r){
+      r.onclick = function(){ chartEx = r.getAttribute('data-ex'); renderCharts(); };
     });
   }
 
