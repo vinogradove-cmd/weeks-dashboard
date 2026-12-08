@@ -119,6 +119,17 @@
   .dcard .dval{font-size:21px;font-weight:700;letter-spacing:-.4px;margin-top:3px}
   .dcard .x{flex:0 0 auto}
   .wstrip{display:flex;gap:2px}
+  .chartcard{background:var(--card);border-radius:var(--r);padding:14px 12px 10px;margin-bottom:10px}
+  .chartcard svg{display:block;width:100%;height:auto}
+  .chartstat{display:flex;gap:14px;margin-top:10px;flex-wrap:wrap}
+  .chartstat div{min-width:0}
+  .chartstat .k{font-size:10.5px;color:var(--ink3);text-transform:uppercase;letter-spacing:.6px}
+  .chartstat .v{font-size:15px;font-weight:700;margin-top:2px}
+  .chartstat .v.lime{color:var(--lime)}
+  .expick{display:flex;gap:8px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:2px 0 10px;margin:0 -2px}
+  .expick button{flex:0 0 auto;background:var(--card);border:1px solid var(--line);color:var(--ink2);
+    border-radius:99px;padding:8px 13px;font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer}
+  .expick button.sel{background:rgba(198,242,78,.12);border-color:rgba(198,242,78,.4);color:var(--lime)}
   .wkgrip{touch-action:pan-y;margin:0 -2px}
   .wklbl{display:flex;justify-content:space-between;align-items:center;font-size:11px;color:var(--ink3);margin-top:8px;letter-spacing:.2px}
   .wklbl .now{background:none;border:0;color:var(--lime);font-size:11px;padding:2px 0;cursor:pointer}
@@ -311,6 +322,7 @@
 
 
   var weekOff = 0;
+  var chartEx = null, chartMetric = 'w';
   var KEY = 'gym.v1';
   var db = load();
   function load(){
@@ -629,7 +641,8 @@
         'Следующая — ' + days[nextDay].day + ', ' + days[nextDay].name.toLowerCase() + '</div>';
       bar.innerHTML = '<button class="primary" id="otherBtn">Выбрать тренировку</button>';
     }
-    html += '<button class="ghost" id="histBtn2">История тренировок</button>';
+    html += '<div class="row2"><button class="ghost" id="histBtn2">История</button>' +
+      '<button class="ghost" id="chartBtn">Графики</button></div>';
     html += '<div class="diag">' + tgDiag() + '</div>';
     var pend = (db.sessions || []).filter(function(x){ return x.synced === false; });
     if (pend.length){
@@ -707,6 +720,8 @@
     var ob = document.getElementById('otherBtn');
     if (ob) ob.onclick = renderPicker;
     document.getElementById('histBtn2').onclick = function(){ histSel = null; renderHistory(); };
+    var cb2 = document.getElementById('chartBtn');
+    if (cb2) cb2.onclick = function(){ renderCharts(); };
     if (document.getElementById('histBtnTop')) document.getElementById('histBtnTop').onclick = function(){ histSel = null; renderHistory(); };
   }
 
@@ -1066,6 +1081,136 @@
     }
     return '<span class="cloud ok" title="Записано в таблицу">' + ICON_CLOUD.replace('/></svg>',
       '/><path d="m9.3 13.4 2.1 2.1 4-4.4"/></svg>') + '</span>';
+  }
+
+  function exCatalog(){
+    var out = [], seen = {};
+    var days = DAYS();
+    Object.keys(days).forEach(function(k){
+      (days[k].ex || []).forEach(function(e){ if (!seen[e.id]){ seen[e.id] = 1; out.push(e); } });
+    });
+    return out;
+  }
+
+  function seriesFor(exId){
+    var pts = [];
+    (db.sessions || []).forEach(function(s){
+      if ((s.protocol || 'p1') !== (db.protocol || 'p1')) return;
+      var arr = (s.sets || {})[exId] || [];
+      var done = arr.filter(function(x){ return x && x.done && x.w != null && x.r != null; });
+      if (!done.length) return;
+      var top = 0, vol = 0, reps = 0;
+      done.forEach(function(x){ if (x.w > top) top = x.w; vol += x.w * x.r; reps += x.r; });
+      pts.push({ date: s.date, top: top, vol: vol, reps: reps });
+    });
+    return pts;
+  }
+
+  function chartSVG(pts, key, unit){
+    var n = pts.length;
+    if (!n) return '';
+    var CW = 340, CH = 150, pl = 34, pr = 10, pt = 14, pb = 22;
+    var iw = CW - pl - pr, ih = CH - pt - pb;
+    var vals = pts.map(function(p){ return p[key]; });
+    var mx = Math.max.apply(null, vals), mn = Math.min.apply(null, vals);
+    if (mx === mn){ mx = mn + (mn ? Math.abs(mn) * 0.1 : 1); mn = Math.max(0, mn - 1); }
+    var lo = Math.max(0, mn - (mx - mn) * 0.15), hi = mx + (mx - mn) * 0.15;
+    function X(i){ return n === 1 ? pl + iw / 2 : pl + iw * i / (n - 1); }
+    function Y(v){ return pt + ih - (v - lo) / (hi - lo) * ih; }
+    var rec = 0;
+    pts.forEach(function(p, i){ if (p[key] > pts[rec][key]) rec = i; });
+    var coords = pts.map(function(p, i){ return [X(i), Y(p[key])]; });
+    var line = coords.map(function(c){ return c[0].toFixed(1) + ',' + c[1].toFixed(1); }).join(' ');
+    var area = 'M' + coords[0][0].toFixed(1) + ',' + (pt + ih) + ' L' +
+      line.replace(/ /g, ' L') + ' L' + coords[n - 1][0].toFixed(1) + ',' + (pt + ih) + ' Z';
+    var dots = coords.map(function(c, i){
+      var isRec = (i === rec && n > 1);
+      return '<circle cx="' + c[0].toFixed(1) + '" cy="' + c[1].toFixed(1) + '" r="' + (isRec ? 4 : 2.6) +
+        '" fill="' + (isRec ? '#C6F24E' : '#171C24') + '" stroke="#C6F24E" stroke-width="1.8"/>';
+    }).join('');
+    var xl = '<text x="' + pl + '" y="' + (CH - 5) + '" fill="#5D6779" font-size="9.5">' +
+      pts[0].date.split('-').reverse().slice(0, 2).join('.') + '</text>';
+    if (n > 1){
+      xl += '<text x="' + (CW - pr) + '" y="' + (CH - 5) + '" fill="#5D6779" font-size="9.5" text-anchor="end">' +
+        pts[n - 1].date.split('-').reverse().slice(0, 2).join('.') + '</text>';
+    }
+    var yl = '<text x="' + (pl - 6) + '" y="' + (pt + 4) + '" fill="#5D6779" font-size="9.5" text-anchor="end">' +
+      fmt(mx) + '</text>';
+    return '<svg viewBox="0 0 ' + CW + ' ' + CH + '" xmlns="http://www.w3.org/2000/svg">' +
+      '<defs><linearGradient id="ag" x1="0" y1="0" x2="0" y2="1">' +
+      '<stop offset="0" stop-color="#C6F24E" stop-opacity=".28"/>' +
+      '<stop offset="1" stop-color="#C6F24E" stop-opacity="0"/></linearGradient></defs>' +
+      '<line x1="' + pl + '" y1="' + (pt + ih) + '" x2="' + (CW - pr) + '" y2="' + (pt + ih) + '" stroke="#242C38"/>' +
+      '<path d="' + area + '" fill="url(#ag)"/>' +
+      '<polyline points="' + line + '" fill="none" stroke="#C6F24E" stroke-width="2.2" stroke-linejoin="round" stroke-linecap="round"/>' +
+      dots + yl + xl + '</svg>';
+  }
+
+  function renderCharts(){
+    stopTick();
+    bar.className = 'barbtn';
+    setHeader('Графики', 'Прогресс по упражнениям', '', null, 0);
+    var cat = exCatalog();
+    if (!cat.length){
+      app.innerHTML = '<div class="empty">Нет упражнений в программе.</div>';
+      bar.innerHTML = '<button class="ghost" id="backBtn">Назад</button>';
+      document.getElementById('backBtn').onclick = renderHome;
+      return;
+    }
+    if (!chartEx || !findByEx(chartEx)) chartEx = cat[0].id;
+    var ex = findByEx(chartEx) || cat[0];
+    var pts = seriesFor(chartEx);
+    var metric = ex.bw ? 'r' : chartMetric;
+
+    var picks = '<div class="expick">' + cat.map(function(e){
+      return '<button data-ex="' + e.id + '"' + (e.id === chartEx ? ' class="sel"' : '') + '>' +
+        (e.m ? '' : '') + e.name + '</button>';
+    }).join('') + '</div>';
+
+    var toggles = ex.bw ? '<div class="meta">Упражнение с собственным весом — показываю повторы</div>'
+      : '<div class="quick" id="mSw" style="margin-bottom:10px">' +
+        '<button data-m="w"' + (metric === 'w' ? ' class="sel"' : '') + '>Рабочий вес</button>' +
+        '<button data-m="v"' + (metric === 'v' ? ' class="sel"' : '') + '>Объём за тренировку</button>' +
+        '</div>';
+
+    var body;
+    if (pts.length < 2){
+      body = '<div class="chartcard"><div class="empty" style="padding:8px 0">' +
+        (pts.length ? 'Одна тренировка — покажу линию после второй.' : 'По этому упражнению ещё нет записей.') +
+        '</div></div>';
+    } else {
+      body = '<div class="chartcard">' + chartSVG(pts, metric, ex.bw ? 'повт' : 'кг') + '</div>';
+    }
+
+    var last = pts.length ? pts[pts.length - 1] : null;
+    var recV = 0, recD = '';
+    pts.forEach(function(p){ if (p[metric] > recV){ recV = p[metric]; recD = p.date; } });
+    var first = pts.length ? pts[0][metric] : 0;
+    var grow = (pts.length > 1 && first) ? Math.round((last[metric] - first) / first * 1000) / 10 : null;
+    var stats = '<div class="chartstat">' +
+      '<div><div class="k">' + (ex.bw ? 'Повторов' : (metric === 'w' ? 'Последний вес' : 'Объём')) + '</div>' +
+      '<div class="v">' + (last ? fmt(last[metric]) + (ex.bw ? '' : ' кг') : '—') + '</div></div>' +
+      '<div><div class="k">Рекорд</div><div class="v lime">' +
+      (pts.length ? fmt(recV) + (ex.bw ? '' : ' кг') + (recD ? ' · ' + recD.split('-').reverse().slice(0, 2).join('.') : '') : '—') +
+      '</div></div>' +
+      '<div><div class="k">С первой</div><div class="v">' +
+      (grow == null ? '—' : (grow >= 0 ? '+' : '−') + fmt(Math.abs(grow)) + '%') + '</div></div>' +
+      '<div><div class="k">Тренировок</div><div class="v">' + pts.length + '</div></div>' +
+      '</div>';
+
+    app.innerHTML = picks + toggles + body +
+      '<div class="chartcard">' + stats + '</div>' +
+      '<div class="note">Данные из дневника за текущий период. Смена периода — на главном экране.</div>';
+
+    bar.innerHTML = '<button class="ghost" id="backBtn">Назад</button>';
+    document.getElementById('backBtn').onclick = renderHome;
+    Array.prototype.forEach.call(app.querySelectorAll('[data-ex]'), function(b){
+      b.onclick = function(){ chartEx = b.getAttribute('data-ex'); renderCharts(); };
+    });
+    var ms = document.getElementById('mSw');
+    if (ms) Array.prototype.forEach.call(ms.querySelectorAll('[data-m]'), function(b){
+      b.onclick = function(){ chartMetric = b.getAttribute('data-m'); renderCharts(); };
+    });
   }
 
   function renderHistory(){
