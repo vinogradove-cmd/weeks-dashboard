@@ -131,6 +131,10 @@
   .bmfoot{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
   .bmchip{font-size:11.5px;color:var(--lime);background:rgba(198,242,78,.10);border:1px solid rgba(198,242,78,.3);
     border-radius:99px;padding:3px 9px}
+  .drow{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 0;
+    border-top:1px solid rgba(255,255,255,.06);cursor:pointer}
+  .drow .dname{font-size:14px;font-weight:600}
+  .drow .av{font-size:12px;color:var(--lime);white-space:nowrap}
   .arow{display:flex;align-items:flex-start;gap:10px;padding:11px 0;border-bottom:1px solid var(--line)}
   .arow:last-child{border-bottom:0}
   .arow .an{flex:1;font-size:13.5px;line-height:1.3}
@@ -416,10 +420,31 @@
   var KEY = 'gym.v1';
   var db = load();
   function load(){
-    try { var raw = localStorage.getItem(KEY); if (raw) return JSON.parse(raw); } catch(e){}
-    return {sessions:[], week:null, weekStart:null};
+    var d = null, fromMirror = false, raw = null;
+    try { raw = localStorage.getItem(KEY); } catch(e){}
+    try { if (raw) d = JSON.parse(raw); } catch(e){ d = null; }
+    if (!d || !d.sessions || !d.sessions.length){
+      try {
+        var m = localStorage.getItem(KEY + '.mirror');
+        if (m){
+          var dm = JSON.parse(m);
+          if (dm && dm.sessions && dm.sessions.length){ d = dm; fromMirror = true; }
+        }
+      } catch(e){}
+    }
+    if (!d || !d.sessions) d = {sessions:[], week:null, weekStart:null};
+    if (fromMirror) d._restored = true;
+    return d;
   }
-  function save(){ try { localStorage.setItem(KEY, JSON.stringify(db)); } catch(e){} }
+  function save(){
+    try {
+      var json = JSON.stringify(db);
+      localStorage.setItem(KEY, json);
+      localStorage.setItem(KEY + '.mirror', json);
+    } catch(e){
+      try { flash('Не сохранилось: мало памяти в браузере'); } catch(_){}
+    }
+  }
 
   var CURKEY = KEY + '.cur';
   function saveCur(){
@@ -433,9 +458,72 @@
       var raw = localStorage.getItem(CURKEY);
       if (!raw) return null;
       var c = JSON.parse(raw);
-      if (!c || c.date !== ymd(new Date())) return null;
+      if (!c || !c.sets) return null;
       return c;
     } catch(e){ return null; }
+  }
+
+  var DRAFTSKEY = KEY + '.drafts';
+  function loadDrafts(){
+    try {
+      var raw = localStorage.getItem(DRAFTSKEY);
+      var a = raw ? JSON.parse(raw) : [];
+      return Array.isArray(a) ? a : [];
+    } catch(e){ return []; }
+  }
+  function saveDrafts(a){
+    try { localStorage.setItem(DRAFTSKEY, JSON.stringify(a.slice(-10))); } catch(e){}
+  }
+  function archiveCur(reason){
+    if (!cur) return;
+    if (!countDone(cur)) return;
+    var a = loadDrafts(), found = -1;
+    for (var i = 0; i < a.length; i++) if (a[i].sid && a[i].sid === cur.sid) found = i;
+    cur.archivedAt = Date.now();
+    cur.reason = reason || '';
+    if (found >= 0) a[found] = cur; else a.push(cur);
+    saveDrafts(a);
+  }
+  function askConfirm(text, onYes){
+    try {
+      if (window.Telegram && Telegram.WebApp && Telegram.WebApp.showConfirm){
+        Telegram.WebApp.showConfirm(text, function(ok){ if (ok) onYes(); });
+        return;
+      }
+    } catch(e){}
+    try { if (window.confirm(text)) onYes(); } catch(e){}
+  }
+
+  function sessionVolumeOf(c){
+    var v = 0;
+    Object.keys(c.sets || {}).forEach(function(k){
+      (c.sets[k] || []).forEach(function(x){ if (isDone(x)) v += (x.w || 0) * x.r; });
+    });
+    return Math.round(v);
+  }
+
+  function upsertActive(){
+    if (!cur) return;
+    if (!cur.sid) cur.sid = 'S' + Date.now();
+    var saved = {}, filled = 0;
+    Object.keys(cur.sets || {}).forEach(function(k){
+      var fs = (cur.sets[k] || []).filter(isDone).map(function(x){ return {w: (x.w || 0), r: x.r}; });
+      if (fs.length){ saved[k] = fs; filled += fs.length; }
+    });
+    if (!filled) return;
+    var started = new Date(cur.started || Date.now());
+    var rec = {
+      sid: cur.sid, date: cur.date, type: cur.type, protocol: cur.protocol, week: cur.week,
+      time: cur.time || (pad(started.getHours()) + ':' + pad(started.getMinutes())),
+      dur: Math.max(1, Math.round((Date.now() - (cur.started || Date.now())) / 60000)),
+      sets: saved, volume: sessionVolumeOf(cur), saved: false, active: true, synced: false
+    };
+    var idx = -1;
+    for (var i = 0; i < db.sessions.length; i++) if (db.sessions[i].sid === rec.sid) idx = i;
+    if (idx >= 0) db.sessions[idx] = rec; else db.sessions.push(rec);
+    cur.savedAt = Date.now();
+    saveCur();
+    save();
   }
   function countDone(c){
     var n = 0;
@@ -596,7 +684,20 @@
   }
 
   function startSession(day){
-    cur = {type: day, protocol: db.protocol || 'p1', date: ymd(new Date()), week: periodWeek(),
+    if (cur && countDone(cur) > 0 && !cur.finished){
+      askConfirm('Текущая тренировка не завершена. Начать новую? Она останется в незавершённых.', function(){
+        archiveCur('начата другая тренировка');
+        doStartSession(day);
+      });
+      return;
+    }
+    doStartSession(day);
+  }
+
+  function doStartSession(day){
+    var now = new Date();
+    cur = {type: day, protocol: db.protocol || 'p1', date: ymd(now), week: periodWeek(),
+      sid: 'S' + now.getTime(), time: pad(now.getHours()) + ':' + pad(now.getMinutes()),
       started: Date.now(), sets:{}};
     DAYS()[day].ex.forEach(function(ex){
       var t = nextTarget(ex.id) || lastSets(ex.id);
@@ -689,7 +790,31 @@
     setHeader('Зал', DOW[d] + ', ' + today.getDate() + '.' + pad(today.getMonth()+1),
       '', null, 0);
     if (hdr) hdr.hidden = true;
-    var html = '<div class="hcard dcard"><div>' +
+    var openDraft = (cur && countDone(cur) > 0 && !cur.finished) ? cur : null;
+    var drafts = loadDrafts().filter(function(d){
+      if (openDraft && d.sid === openDraft.sid) return false;
+      return d && d.sets;
+    }).slice(-4).reverse();
+    var unfinished = '';
+    if (openDraft){
+      unfinished += '<div class="hcard"><div class="dlab">Незавершённая тренировка</div>' +
+        '<div class="dval" style="font-size:20px">' + (DAYS()[openDraft.type] ? DAYS()[openDraft.type].name : 'Тренировка') +
+        '</div><div class="k" style="text-transform:none;letter-spacing:0">' + openDraft.date.split('-').reverse().join('.') +
+        ' · ' + countDone(openDraft) + ' ' + plural(countDone(openDraft), 'подход', 'подхода', 'подходов') + '</div>' +
+        '<div class="quick" style="margin-top:10px"><button data-open="1">Продолжить</button>' +
+        '<button data-drop="1">Удалить</button></div></div>';
+    }
+    if (drafts.length){
+      unfinished += '<div class="hcard"><div class="dlab">В архиве</div>' + drafts.map(function(d, i){
+        return '<div class="drow" data-draft="' + i + '"><div><div class="dname">' +
+          (DAYS()[d.type] ? DAYS()[d.type].name : 'Тренировка') + '</div>' +
+          '<div class="k" style="text-transform:none;letter-spacing:0;font-size:11.5px">' +
+          d.date.split('-').reverse().join('.') + ' · ' + countDone(d) + ' ' +
+          plural(countDone(d), 'подход', 'подхода', 'подходов') + '</div></div>' +
+          '<div class="av">Восстановить</div></div>';
+      }).join('') + '</div>';
+    }
+    var html = unfinished + '<div class="hcard dcard"><div>' +
       '<div class="dlab">Сегодня</div>' +
       '<div class="dval">' + DOW[d] + ', ' + today.getDate() + ' ' + MON[today.getMonth()] + '</div>' +
       '</div><button class="x" id="histBtnTop" title="История">☰</button></div>' +
@@ -804,6 +929,30 @@
         save(); renderHome();
       });
     };
+    var od = app.querySelector('[data-open]');
+    if (od) od.onclick = function(){ renderWorkout(); };
+    var dr = app.querySelector('[data-drop]');
+    if (dr) dr.onclick = function(){
+      askConfirm('Удалить незавершённую тренировку?', function(){
+        cur = null; saveCur(); renderHome();
+      });
+    };
+    Array.prototype.forEach.call(app.querySelectorAll('[data-draft]'), function(el){
+      el.onclick = function(){
+        var i = +el.getAttribute('data-draft');
+        var list = loadDrafts().filter(function(d){
+          if (cur && countDone(cur) > 0 && d.sid === cur.sid) return false;
+          return d && d.sets;
+        }).slice(-4).reverse();
+        var d = list[i];
+        if (!d) return;
+        if (cur && countDone(cur) > 0) archiveCur('открыт архив');
+        cur = d;
+        delete cur.archivedAt;
+        saveCur();
+        renderWorkout();
+      };
+    });
     var sw = document.getElementById('protoSw');
     if (sw) Array.prototype.forEach.call(sw.querySelectorAll('[data-p]'), function(b){
       b.onclick = function(){ db.protocol = b.getAttribute('data-p'); save(); renderHome(); };
@@ -904,7 +1053,11 @@
     bar.innerHTML = '<button class="primary" id="finBtn">Завершить</button>' +
       '<button class="ghost" id="homeBtn">На главную</button>';
     document.getElementById('finBtn').onclick = finish;
-    document.getElementById('homeBtn').onclick = function(){ cur = null; saveCur(); renderHome(); };
+    document.getElementById('homeBtn').onclick = function(){
+    archiveCur('ушёл на главную');
+    saveCur();
+    renderHome();
+  };
     bindSets();
     startTick();
   }
@@ -1010,6 +1163,7 @@
     cur.sets[exId][i] = bw ? {w: 0, r: edit.r, done: true}
                            : {w: round2(edit.add + edit.base), r: edit.r, done: true};
     saveCur();
+    upsertActive();
     var keepY = window.scrollY || 0;
     closeSheet();
     patchSet(exId, i);
@@ -1041,9 +1195,15 @@
     });
     var now = new Date();
     var minutes = Math.max(1, Math.round((now.getTime() - (cur.started || now.getTime())) / 60000));
-    db.sessions.push({date: cur.date, type: cur.type, protocol: cur.protocol, week: cur.week,
-      time: pad(now.getHours()) + ':' + pad(now.getMinutes()), dur: minutes,
-      sets: saved, volume: Math.round(volume), saved: true, synced: false});
+    if (!cur.sid) cur.sid = 'S' + now.getTime();
+    var rec = {sid: cur.sid, date: cur.date, type: cur.type, protocol: cur.protocol, week: cur.week,
+      time: cur.time || (pad(now.getHours()) + ':' + pad(now.getMinutes())), dur: minutes,
+      sets: saved, volume: Math.round(volume), saved: true, active: false, synced: false};
+    var idx = -1;
+    for (var i = 0; i < db.sessions.length; i++) if (db.sessions[i].sid === rec.sid) idx = i;
+    if (idx >= 0) db.sessions[idx] = rec; else db.sessions.push(rec);
+    cur.finished = true;
+    saveCur();
     save();
     renderSummary(volume, filled, total, minutes);
   }
@@ -1123,7 +1283,10 @@
       if (err){ n.style.color = '#FF6B6B'; n.textContent = 'Не ушло: ' + err; }
       else { n.style.color = 'var(--lime)'; n.textContent = 'Отправил в таблицу — бот ответит в чате.'; sb.textContent = 'Отправлено ✓'; }
     };
-    document.getElementById('homeBtn').onclick = function(){ cur = null; saveCur(); renderHome(); };
+    document.getElementById('homeBtn').onclick = function(){
+      if (cur && cur.finished) { cur = null; saveCur(); }
+      renderHome();
+    };
   }
 
   var histSel = null;
@@ -1665,8 +1828,8 @@
   document.getElementById('histBtn').onclick = function(){ histSel = null; renderHistory(); };
 
   cur = loadCur();
-  if (cur && countDone(cur) > 0) renderWorkout();
-  else { cur = null; renderHome(); }
+  if (cur && countDone(cur) > 0 && cur.date === ymd(new Date())) renderWorkout();
+  else renderHome();
 })();
 </script>
 </body>
