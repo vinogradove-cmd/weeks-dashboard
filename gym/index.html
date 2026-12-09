@@ -6,6 +6,13 @@
 <meta name="theme-color" content="#0E1116">
 <title>Зал</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
+  if ('serviceWorker' in navigator){
+    window.addEventListener('load', function(){
+      navigator.serviceWorker.register('sw.js').catch(function(){});
+    });
+  }
+</script>
 <style>
   :root{
     --bg:#0E1116; --bg2:#0A0D12; --card:#171C24; --card2:#1E2530;
@@ -787,6 +794,20 @@
     return '<div class="mline">' + out + '</div>';
   }
 
+  function offlineNote(){
+    try { if (navigator.onLine === false) return '<div class="k" style="text-transform:none;letter-spacing:0;color:#ffb84d;margin:2px 0 8px">Нет сети — пишу в память телефона, в таблицу уйдёт позже</div>'; } catch(e){}
+    return '';
+  }
+
+  function flushPending(){
+    if (navigator.onLine === false) return;
+    var list = (db.sessions || []).filter(function(x){ return x.synced === false && !x.active; });
+    if (!list.length) return;
+    var left = 0;
+    list.forEach(function(s){ if (sendSession(s)) left++; });
+    if (left !== list.length) save();
+  }
+
   function renderHome(){
     if (db._restored){ delete db._restored; save(); try { flash('Поднял данные из резервной копии'); } catch(e){} }
     stopTick();
@@ -821,7 +842,7 @@
           '<div class="av">Восстановить</div></div>';
       }).join('') + '</div>';
     }
-    var html = unfinished + '<div class="hcard dcard"><div>' +
+    var html = unfinished + offlineNote() + '<div class="hcard dcard"><div>' +
       '<div class="dlab">Сегодня</div>' +
       '<div class="dval">' + DOW[d] + ', ' + today.getDate() + ' ' + MON[today.getMonth()] + '</div>' +
       '</div><button class="x" id="histBtnTop" title="История">☰</button></div>' +
@@ -1849,6 +1870,9 @@
   };
   document.getElementById('histBtn').onclick = function(){ histSel = null; renderHistory(); };
 
+  window.addEventListener('online', function(){ try { flushPending(); renderHome(); } catch(e){} });
+  window.addEventListener('offline', function(){ try { renderHome(); } catch(e){} });
+  setTimeout(function(){ try { flushPending(); } catch(e){} }, 1500);
   cur = loadCur();
   if (cur && countDone(cur) > 0 && cur.date === ymd(new Date())) renderWorkout();
   else renderHome();
