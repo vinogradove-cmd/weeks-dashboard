@@ -525,6 +525,10 @@
     saveCur();
     save();
   }
+  function finishedSessions(){
+    return (db.sessions || []).filter(function(s){ return !s.active; });
+  }
+
   function countDone(c){
     var n = 0;
     Object.keys(c.sets || {}).forEach(function(k){
@@ -549,6 +553,7 @@
   function lastSets(exId){
     for (var i = db.sessions.length - 1; i >= 0; i--){
       var s = db.sessions[i];
+      if (s.active) continue;
       if ((s.protocol || 'p1') !== (db.protocol || 'p1')) continue;
       if (s.sets && s.sets[exId] && s.sets[exId].length) return s.sets[exId];
     }
@@ -744,6 +749,7 @@
       var key = ymd(dt), dow = dt.getDay();
       var mine = (db.sessions || []).filter(function(s){ return s.date === key; });
       var vol = 0;
+      mine = mine.filter(function(s){ return !s.active; });
       mine.forEach(function(s){ vol += (s.volume || 0); });
       cells.push('<button class="wd' + (mine.length ? ' done' : '') +
         (key === todayKey ? ' today' : '') + (DAYS()[dow] ? ' planned' : '') +
@@ -764,7 +770,7 @@
   }
 
   function lastMetrics(){
-    var ss = db.sessions || [];
+    var ss = finishedSessions();
     if (!ss.length) return '<div class="mline"><span class="cap" style="margin:0">' +
       'Пока ни одной тренировки — начни первую</span></div>';
     var i = ss.length - 1, s = ss[i];
@@ -782,6 +788,7 @@
   }
 
   function renderHome(){
+    if (db._restored){ delete db._restored; save(); try { flash('Поднял данные из резервной копии'); } catch(e){} }
     stopTick();
     bar.className = 'barbtn';
     var today = new Date(), d = today.getDay();
@@ -859,8 +866,9 @@
     html += '<div class="row2"><button class="ghost" id="histBtn2">История</button>' +
       '<button class="ghost" id="chartBtn">Графики</button>' +
       '<button class="ghost" id="anBtn">Аналитика</button></div>';
+    html += '<button class="ghost" id="bakBtn" style="margin-top:8px">Скачать копию данных</button>';
     html += '<div class="diag">' + tgDiag() + '</div>';
-    var pend = (db.sessions || []).filter(function(x){ return x.synced === false; });
+    var pend = (db.sessions || []).filter(function(x){ return x.synced === false && !x.active; });
     if (pend.length){
       html = '<div class="ex" id="pendBox"><div class="exhead" style="margin-bottom:6px">' +
         '<span class="exname">Не ушло в таблицу: ' + pend.length + '</span></div>' +
@@ -960,6 +968,17 @@
     var ob = document.getElementById('otherBtn');
     if (ob) ob.onclick = renderPicker;
     document.getElementById('histBtn2').onclick = function(){ histSel = null; renderHistory(); };
+    var bb = document.getElementById('bakBtn');
+    if (bb) bb.onclick = function(){
+      try {
+        var blob = new Blob([JSON.stringify(db, null, 2)], {type:'application/json'});
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'gym-backup-' + ymd(new Date()) + '.json';
+        document.body.appendChild(a); a.click(); a.remove();
+        flash('Копия сохранена в загрузки');
+      } catch(e){ flash('Не смог сохранить копию'); }
+    };
     var cb2 = document.getElementById('chartBtn');
     if (cb2) cb2.onclick = function(){ renderCharts(); };
     var ab2 = document.getElementById('anBtn');
@@ -1211,7 +1230,7 @@
   function prevSessionOf(type, protocol, uptoIdx){
     for (var i = uptoIdx - 1; i >= 0; i--){
       var s = db.sessions[i];
-      if (!s) continue;
+      if (!s || s.active) continue;
       if ((s.protocol || 'p1') !== protocol) continue;
       if (s.type !== type) continue;
       return s;
@@ -1349,6 +1368,7 @@
       });
     });
     (db.sessions || []).forEach(function(s){
+      if (s.active) return;
       if (chartPeriod && (s.protocol || 'p1') !== chartPeriod) return;
       Object.keys(s.sets || {}).forEach(function(id){
         if (seen[id]) return;
@@ -1362,6 +1382,7 @@
   function seriesFor(exId){
     var pts = [];
     (db.sessions || []).forEach(function(s){
+      if (s.active) return;
       if (chartPeriod && (s.protocol || 'p1') !== chartPeriod) return;
       var arr = (s.sets || {})[exId] || [];
       var done = arr.filter(function(x){ return x && x.done !== false && x.w != null && x.r != null; });
@@ -1455,6 +1476,7 @@
   function sessionTotals(){
     var out = [];
     (db.sessions || []).forEach(function(s){
+      if (s.active) return;
       if (chartPeriod && (s.protocol || 'p1') !== chartPeriod) return;
       var v = s.volume || 0;
       if (!v){
