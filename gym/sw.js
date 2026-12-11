@@ -1,4 +1,4 @@
-var CACHE = 'gym-v3';
+var CACHE = 'gym-v4';
 var FILES = ['./index.html', './', 'https://telegram.org/js/telegram-web-app.js'];
 
 self.addEventListener('install', function(e){

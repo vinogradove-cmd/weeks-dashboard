@@ -511,6 +511,7 @@
 
   function upsertActive(){
     if (!cur) return;
+    if (cur.finished) return;
     if (!cur.sid) cur.sid = 'S' + Date.now();
     var saved = {}, filled = 0;
     Object.keys(cur.sets || {}).forEach(function(k){
@@ -607,7 +608,7 @@
         sets.push({ex: names[exId] || exId, idx: i + 1, w: x.w, r: x.r});
       });
     });
-    return {date: s.date, time: s.time || '', protocol: prog.label, day: day.name, sets: sets};
+    return {sid: s.sid || '', date: s.date, time: s.time || '', protocol: prog.label, day: day.name, sets: sets};
   }
 
   function buildPayload(){
@@ -619,6 +620,7 @@
   // отправить конкретную тренировку (из истории), даже если она была помечена отправленной
   function sendSession(s){
     var w = window.Telegram && window.Telegram.WebApp;
+    if (navigator.onLine === false) return 'нет сети';
     if (!w) return 'Telegram-скрипт не загрузился';
     if (typeof w.sendData !== 'function') return 'нет sendData (' + tgDiag() + ')';
     try { w.sendData(JSON.stringify({sessions: [sessionPayload(s)]})); }
@@ -658,10 +660,12 @@
     if (typeof w.sendData !== 'function') return 'нет sendData (' + tgDiag() + ')';
     var payload = buildPayload();
     if (!payload.sessions.length) return 'нечего отправлять';
+    if (navigator.onLine === false) return 'нет сети — отправлю сам, как появится связь';
     try { w.sendData(JSON.stringify(payload)); }
     catch(e){ return 'ошибка sendData: ' + ((e && e.message) || e) + ' (' + tgDiag() + ')'; }
     db.sessions.forEach(function(s){ if (s.synced === false) s.synced = true; });
     save();
+    if (cur && cur.finished){ cur = null; saveCur(); }
     return '';
   }
 
@@ -819,8 +823,11 @@
       '', null, 0);
     if (hdr) hdr.hidden = true;
     var openDraft = (cur && countDone(cur) > 0 && !cur.finished) ? cur : null;
+    var sentSids = {};
+    (db.sessions || []).forEach(function(x){ if (x.sid && x.synced !== false) sentSids[x.sid] = 1; });
     var drafts = loadDrafts().filter(function(d){
       if (openDraft && d.sid === openDraft.sid) return false;
+      if (d && d.sid && sentSids[d.sid]) return false;
       return d && d.sets;
     }).slice(-4).reverse();
     var unfinished = '';
@@ -1220,6 +1227,7 @@
   }
 
   function finish(){
+    if (cur && cur.finished){ flash('Тренировка уже завершена'); return; }
     var prog = DAYS()[cur.type], volume = 0, filled = 0, total = 0;
     prog.ex.forEach(function(ex){
       (cur.sets[ex.id] || []).forEach(function(s){
@@ -1874,7 +1882,7 @@
   window.addEventListener('offline', function(){ try { renderHome(); } catch(e){} });
   setTimeout(function(){ try { flushPending(); } catch(e){} }, 1500);
   cur = loadCur();
-  if (cur && countDone(cur) > 0 && cur.date === ymd(new Date())) renderWorkout();
+  if (cur && countDone(cur) > 0 && !cur.finished && cur.date === ymd(new Date())) renderWorkout();
   else renderHome();
 })();
 </script>
